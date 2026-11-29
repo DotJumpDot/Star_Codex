@@ -1889,3 +1889,40 @@ Fix — `core/net/dns_fallback.dart` + SafeHttp wiring:
 When a source dies with "DNS lookup failed" for everyone on Thai
 ISPs: check `nslookup <host> 8.8.8.8` vs the ISP resolver first —
 if public DNS answers, the DoH fallback should already handle it.
+
+## 2026-11-30 — Fullscreen cover viewer (v1.7.3)
+
+User request: "make the title picture clickable, show fullscreen".
+Tap the detail hero cover → `showCoverViewer` (cover_viewer.dart), a
+black fullscreen dialog. Invariants for anyone touching covers:
+
+- **The candidate walk is SHARED** — `coverCandidates()` in
+  cover_thumb.dart replaced `_CoverThumbState._candidates`. Same
+  order semantics as before for the grid (thumbnail URL, its
+  un-suffixed WP full-size variant, then each sibling-site fallback,
+  dedup by URL, AVIF/SVG/data: skipped); the viewer passes
+  `fullSizeFirst: true` so each pair flips (full-size original first —
+  the viewer wants sharpest, the grid wants fastest). Do not fork this
+  logic again.
+- **Two-layer open**: the viewer paints the series' cached blob
+  (`series.cover_hash` → blobRow) instantly — offline included — while
+  a background walk through the same `coverCacheProvider`/pipeline
+  upgrades to the sharpest bytes; the swap is an AnimatedSwitcher
+  cross-fade keyed on the file path. Both layers can be null (blob
+  evicted + every URL dead) → failed-state icon.
+- **Gesture-arena trap (cost a debugging round)**: a button nested
+  INSIDE a GestureDetector that registers `onDoubleTap` loses its tap
+  — `onPressed` never fires and `tester.tap` prints NO warning. The ✕
+  close button must stay a SIBLING of the double-tap detector
+  (Positioned.fill detector + Positioned button in a Stack), never a
+  descendant. Same rule for any future overlay chrome (download
+  buttons, share, …) over tappable imagery.
+- **Zoom anchor space**: `TransformationController` transforms in the
+  InteractiveViewer's local coordinates — anchor double-tap zooms with
+  `TapDownDetails.localPosition`, not `globalPosition` (right today
+  because the detector fills the viewer box; globalPosition breaks the
+  moment the dialog nests in an offset navigator).
+- Widget-test rules this batch confirmed (also in AGENTS.md): real
+  file IO (temp dirs, fixture writes) must live in `setUp()`, never
+  inside the testWidgets body — under FakeAsync it hangs with a
+  SILENT 60 s timeout, zero output including debugPrints.

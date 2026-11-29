@@ -77,6 +77,9 @@ One app instead of seven websites — read like a site, cache like an app.
   shape-matching placeholders while they load, never bare spinners
 - **Robust covers** — dead or undecodable (AVIF) covers fall back to
   another site's copy of the same series
+- **Fullscreen cover viewer** — tap a series' title picture on its page
+  to open it fullscreen (pinch or double-tap to zoom); it shows the
+  cached copy instantly, then upgrades to the site's full-size original
 
 ### Library & history
 - **Library** — categories, grid/list views, cross-source merge (and
@@ -146,7 +149,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.7.2](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.7.2).
+See [what changed in v1.7.3](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.7.3).
 
 ## 🛠️ Tech stack
 
@@ -202,6 +205,11 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.7.3 (2026-11-30)** — tap the title picture on a series' page to
+open it fullscreen: pinch or double-tap to zoom, tap to close. It opens
+instantly from the cached copy and upgrades to the site's full-size
+original in the background.
 
 **v1.7.2 (2026-11-07)** — ISP DNS blocks no longer kill a source: when
 the system resolver fails (Thai ISPs NXDOMAIN manga hosts), the app

@@ -1,6 +1,6 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-11-04 (post-v1.6.0 fixes + inu-manga). Written
+> Last updated 2026-11-30 (v1.7.3 release). Written
 > originally 2026-10-17 when the folder was renamed
 > `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
@@ -8,8 +8,19 @@
 
 - **The app is built, QA'd, and released.** All 11 plan phases completed
   (2026-10-17), four user-driven UX rounds + the Doujin (18+) page
-  landed (2026-10-18/19), and **v1.0.0 → v1.7.2 are live on GitHub
+  landed (2026-10-18/19), and **v1.0.0 → v1.7.3 are live on GitHub
   Releases** (release-signed `StarCodex-<version>.apk`).
+- **v1.7.3 (c872967, rel 764ac17)**: fullscreen cover viewer — tap the
+  detail hero's title picture → black fullscreen sheet (pinch 4×,
+  double-tap 2.5× at the tap point, tap/✕ closes). Opens instantly from
+  the series' cached blob (offline included), then a background walk
+  upgrades to the sharpest bytes: the un-suffixed WP full-size original
+  first, then the thumbnail, then sibling sites' covers (new shared
+  `coverCandidates()` in cover_thumb.dart — grid thumbs keep their
+  thumbnail-first order, the viewer passes `fullSizeFirst: true`).
+  381 tests green, analyze clean. Widget-test gotchas recorded in
+  AGENTS.md (real file IO must live in setUp; buttons nested inside an
+  onDoubleTap GestureDetector lose their tap in the gesture arena).
 - **ALL 11 sources are live and enabled by default** (db v9): main feed
   = go-manga, slow-manga, up-manga, dark-manga, fin-manga (Madara/ts),
   bully-manga (custom engine), nekopost (API + novels); Doujin 18+ page
@@ -17,7 +28,7 @@
   unreachable from v1 to v1.3.1 (Cloudflare) — the **WAF ladder**
   (2026-10-23, bc469e5) unlocks them: per-host direct (Dio) → cronet
   (embedded Chromium TLS) → webview (headless challenge solver + the
-  settings lock-icon manual tier). SQLite is at schema v9. 276 tests
+  settings lock-icon manual tier). SQLite is at schema v14. 381 tests
   green, analyze clean. Invariants: PLAN_NOTES 2026-10-23 (four
   sections: WAF ladder, hentaithai /page-N, tooling note, grid-label
   generation-time anchor).
