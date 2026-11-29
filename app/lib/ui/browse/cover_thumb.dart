@@ -39,6 +39,42 @@ bool _renderable(String url) =>
     !url.toLowerCase().endsWith('.svg') &&
     !url.startsWith('data:');
 
+/// Ordered (url, referer) candidates a cover can render from, shared by
+/// the grid thumb and the fullscreen cover viewer: [url], its
+/// un-suffixed WP full-size variant, then each [fallbacks] entry the
+/// same way (dedup by URL, unrenderable candidates skipped).
+///
+/// [fullSizeFirst] flips each pair so the sharper original is tried
+/// ahead of the thumbnail — the fullscreen viewer wants the best bytes,
+/// the grid wants the small fast ones.
+List<(String, String)> coverCandidates({
+  required String url,
+  required String referer,
+  List<(String, String)> fallbacks = const [],
+  bool fullSizeFirst = false,
+}) {
+  final seen = <String>{};
+  final out = <(String, String)>[];
+  void add(String u, String r) {
+    if (!_renderable(u) || !seen.add(u)) return;
+    final bare = u.replaceFirst(_wpSizeSuffix, '');
+    final hasBare = bare != u && _renderable(bare) && seen.add(bare);
+    if (fullSizeFirst && hasBare) {
+      out.add((bare, r));
+      out.add((u, r));
+    } else {
+      out.add((u, r));
+      if (hasBare) out.add((bare, r));
+    }
+  }
+
+  add(url, referer);
+  for (final (u, r) in fallbacks) {
+    add(u, r);
+  }
+  return out;
+}
+
 /// Cover image fetched through the pipeline (Plan/03 single write path):
 /// first view downloads + WebP-compresses into the blob store, later views
 /// hit dedup. Placeholder while loading / on failure.
@@ -74,25 +110,6 @@ class CoverThumb extends ConsumerStatefulWidget {
 class _CoverThumbState extends ConsumerState<CoverThumb> {
   late Future<PageResult?> _future;
 
-  List<(String, String)> get _candidates {
-    final seen = <String>{};
-    final out = <(String, String)>[];
-    void add(String url, String referer) {
-      if (!_renderable(url) || !seen.add(url)) return;
-      out.add((url, referer));
-      final bare = url.replaceFirst(_wpSizeSuffix, '');
-      if (bare != url && _renderable(bare) && seen.add(bare)) {
-        out.add((bare, referer));
-      }
-    }
-
-    add(widget.url, widget.referer);
-    for (final (u, r) in widget.fallbacks) {
-      add(u, r);
-    }
-    return out;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -122,7 +139,11 @@ class _CoverThumbState extends ConsumerState<CoverThumb> {
   Future<PageResult?> _load() async {
     final cache = ref.read(coverCacheProvider);
     final pipeline = ref.read(imagePipelineProvider);
-    for (final (u, r) in _candidates) {
+    for (final (u, r) in coverCandidates(
+      url: widget.url,
+      referer: widget.referer,
+      fallbacks: widget.fallbacks,
+    )) {
       final result = await cache.get(u, r, pipeline);
       if (result != null) return result;
     }

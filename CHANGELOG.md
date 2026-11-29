@@ -989,6 +989,15 @@ One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: w
   Inu-Manga's pre-migration chapters (#readerarea layout) read from Inu
   instead of silently falling back to another site's copy. 369 tests
   green, analyze clean.
+- 2026-11-30 — Fullscreen cover viewer on detail (user request: "make the
+  title picture clickable, show fullscreen"). Tapping the hero cover opens
+  a black fullscreen sheet: the cached blob shows instantly (offline
+  included) while a background walk upgrades to the sharpest bytes
+  (un-suffixed WP full-size original first, then the thumbnail, then
+  sibling sites' covers — new shared `coverCandidates` helper, the grid
+  thumbs keep their thumbnail-first order). Pinch-zoom to 4×,
+  double-tap toggles 2.5× at the tap point, tap or ✕ closes. 381 tests
+  green, analyze clean.
 - 2026-11-07 — DoH fallback in the network door (user report: "can't
   connect to slow manga"). The site is up — True Internet's resolver
   answers NXDOMAIN for slow-manga.net while public DNS serves it fine,

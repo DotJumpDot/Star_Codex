@@ -161,7 +161,16 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
 - Real async (I18nService.load, DB open) must complete in `main()` BEFORE
   `testWidgets` registers. Inside a test body, everything that hits the
   sqflite ffi isolate needs `await tester.runAsync(...)` drains — including
-  plain `SettingsDao.get()` reads, not just fire-and-forget writes.
+  plain `SettingsDao.get()` reads, not just fire-and-forget writes. Same
+  rule for real FILE IO (createTemp + fixture writes): run it in
+  `setUp()`, never inside the testWidgets body — under FakeAsync the
+  await hangs with a silent 60 s timeout, no output at all, not even the
+  first debugPrint (cover_viewer_test, 2026-11-30).
+- **Buttons nested inside a GestureDetector that registers `onDoubleTap`
+  lose their tap in the gesture arena** — `onPressed` never fires and
+  `tester.tap` prints no warning. Keep tappable buttons SIBLINGS of the
+  double-tap detector (or drop onDoubleTap from the ancestor). Found in
+  cover_viewer_test QA 2026-11-30.
 - **`pumpAndSettle` times out once real screens are mounted** (Library/
   History/Offline show indeterminate spinners while ffi loads pend under
   FakeAsync). Use the drain-loop pattern instead:

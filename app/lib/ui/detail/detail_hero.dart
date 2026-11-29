@@ -12,6 +12,7 @@ import '../../data/repo/series_repo.dart';
 import '../browse/cover_thumb.dart';
 import '../browse/source_palette.dart';
 import '../reader/reader_router.dart';
+import 'cover_viewer.dart';
 import 'detail_controller.dart';
 import 'download_sheet.dart';
 
@@ -54,18 +55,31 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
         builder: (context, snap) {
           final path = snap.data?.path;
           if (path == null) return _fallback(context, ref);
-          return Image.file(
-            File('${dir.path}/$path'),
-            width: 96,
-            height: 136,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _fallback(context, ref),
+          return _tappable(
+            Image.file(
+              File('${dir.path}/$path'),
+              width: 96,
+              height: 136,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _fallback(context, ref),
+            ),
           );
         },
       );
     }
     return _fallback(context, ref);
   }
+
+  /// Tap → fullscreen cover viewer (user request 2026-11-30). Wraps only
+  /// image states — the no-URL placeholder has nothing to show (the
+  /// viewer's own walk would come up empty too); a CoverThumb stuck on
+  /// ITS placeholder still opens, because the viewer retries the ladder
+  /// with the full-size original first.
+  Widget _tappable(Widget child) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showCoverViewer(context, widget.vm),
+        child: child,
+      );
 
   Widget _fallback(BuildContext context, WidgetRef ref) {
     final vm = widget.vm;
@@ -81,21 +95,25 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
           (l.coverUrl!, refererFor(l.sourceId)),
     ];
     if (vm.coverUrl != null && vm.coverReferer != null) {
-      return CoverThumb(
-        url: vm.coverUrl!,
-        referer: vm.coverReferer!,
-        fallbacks: fallbacks,
-        width: 96,
-        height: 136,
+      return _tappable(
+        CoverThumb(
+          url: vm.coverUrl!,
+          referer: vm.coverReferer!,
+          fallbacks: fallbacks,
+          width: 96,
+          height: 136,
+        ),
       );
     }
     if (fallbacks.isNotEmpty) {
-      return CoverThumb(
-        url: fallbacks.first.$1,
-        referer: fallbacks.first.$2,
-        fallbacks: fallbacks.skip(1).toList(),
-        width: 96,
-        height: 136,
+      return _tappable(
+        CoverThumb(
+          url: fallbacks.first.$1,
+          referer: fallbacks.first.$2,
+          fallbacks: fallbacks.skip(1).toList(),
+          width: 96,
+          height: 136,
+        ),
       );
     }
     return Container(

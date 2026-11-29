@@ -95,6 +95,8 @@
   "detail.delete_downloaded": "Delete downloaded files",
   "detail.deleted": "Deleted",
   "detail.read_from": "Read from which site",
+  "detail.cover_close": "Close",
+  "detail.cover_failed": "Couldn't load the cover image",
   "reader.mode.webtoon": "Webtoon",
   "reader.mode.paged": "Paged",
   "reader.mode.novel": "Novel",

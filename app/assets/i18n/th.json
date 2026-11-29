@@ -95,6 +95,8 @@
   "detail.delete_downloaded": "ลบไฟล์ที่ดาวน์โหลด",
   "detail.deleted": "ลบแล้ว",
   "detail.read_from": "อ่านจากเว็บไหน",
+  "detail.cover_close": "ปิด",
+  "detail.cover_failed": "โหลดภาพปกไม่สำเร็จ",
   "reader.mode.webtoon": "เว็บตูน",
   "reader.mode.paged": "หน้าต่อหน้า",
   "reader.mode.novel": "นิยาย",
