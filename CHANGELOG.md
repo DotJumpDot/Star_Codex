@@ -2,6 +2,12 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Release: v1.7.3 — version 1.7.3+30. One feature over
+  v1.7.2: the fullscreen cover viewer — tap the detail page's title
+  picture to open it fullscreen (pinch-zoom, double-tap zoom, tap to
+  close), showing the sharpest available art. 381 tests green, analyze
+  clean.
+
 - 2026-10-17 — Planning complete: Docs + Docs/Plan (16 documents), live site
   probes (4× Madara + nekopost), WebP compression benchmark (−58% measured).
 - 2026-10-17 — Requirements update: app named **Star Codex**, GitHub repo
