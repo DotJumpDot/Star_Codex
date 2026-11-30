@@ -6,15 +6,16 @@ import '../../core/providers.dart';
 import '../browse/browse_controller.dart';
 import '../../data/sources/source_registry.dart';
 
-/// Tab index → browse scope. MUST mirror shell._pages: 0 main,
-/// 1 mix, 2 adult (the pre-Mix hardcoded `adultTab = 1` shipped a
-/// regression — Mix searches landed on the hidden 18+ controller and
-/// 18+ searches bounced to the main tab; user reports 2026-11-01).
+/// Tab index → browse scope. MUST mirror shell._pages (the kTab* order in
+/// core/providers.dart): 0 main, 1 mix, 2 adult (the pre-Mix hardcoded
+/// `adultTab = 1` shipped a regression — Mix searches landed on the hidden
+/// 18+ controller and 18+ searches bounced to the main tab; user reports
+/// 2026-11-01).
 BrowseScope browseScopeForTab(int tab) => switch (tab) {
-  1 => BrowseScope.mix,
-  2 => BrowseScope.adult,
-  _ => BrowseScope.main,
-};
+      kTabMix => BrowseScope.mix,
+      kTabAdult => BrowseScope.adult,
+      _ => BrowseScope.main,
+    };
 
 /// Global search overlay: slides in over every tab from the top right,
 /// replacing the old inline browse search field. Submit (or a history
@@ -32,11 +33,41 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   final _focus = FocusNode();
   bool _animatingOut = false;
 
+  /// Recent queries, loaded once per open (null while closed — a cold
+  /// start must not spend a DB read on a sheet nobody opened yet) and
+  /// re-read after a delete/clear. Held in a field so a rebuild (every
+  /// keystroke) never re-queries.
+  Future<List<String>>? _history;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(searchOpenProvider, (prev, next) {
+      if (next && mounted) _reloadHistory();
+    });
+  }
+
   @override
   void dispose() {
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _reloadHistory() {
+    setState(() {
+      _history = ref.read(searchHistoryDaoProvider).recent(limit: 10);
+    });
+  }
+
+  Future<void> _removeQuery(String query) async {
+    await ref.read(searchHistoryDaoProvider).delete(query);
+    if (mounted) _reloadHistory();
+  }
+
+  Future<void> _clearHistory() async {
+    await ref.read(searchHistoryDaoProvider).clear();
+    if (mounted) _reloadHistory();
   }
 
   void _close() {
@@ -140,9 +171,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                         ),
                         if (_text.text.isEmpty)
                           FutureBuilder<List<String>>(
-                            future: ref
-                                .read(searchHistoryDaoProvider)
-                                .recent(limit: 10),
+                            future: _history,
                             builder: (context, snap) {
                               final history = snap.data ?? const [];
                               if (history.isEmpty) {
@@ -156,26 +185,51 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                                     color: Theme.of(context).dividerColor,
                                   ),
                                   Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      8,
-                                      16,
-                                      4,
-                                    ),
-                                    child: Text(
-                                      t(context, 'browse.history'),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall,
+                                    padding: const EdgeInsets.only(
+                                        left: 16, right: 4),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                                top: 8, bottom: 4),
+                                            child: Text(
+                                              t(context, 'browse.history'),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall,
+                                            ),
+                                          ),
+                                        ),
+                                        // Clear every recent query (no
+                                        // confirm — low-stakes list).
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets
+                                                .symmetric(horizontal: 8),
+                                          ),
+                                          onPressed: _clearHistory,
+                                          icon: const Icon(
+                                              Icons.delete_sweep_outlined,
+                                              size: 16),
+                                          label: Text(
+                                            t(context, 'browse.history_clear'),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   for (final q in history)
                                     InkWell(
                                       onTap: () => _submit(q),
                                       child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 9,
+                                        padding: const EdgeInsets.only(
+                                          left: 16,
                                         ),
                                         child: Row(
                                           children: [
@@ -194,6 +248,21 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                             ),
+                                            // Remove this one query. The
+                                            // row's InkWell is a plain tap
+                                            // (no onDoubleTap ancestor), so
+                                            // the button keeps its tap.
+                                            IconButton(
+                                              tooltip: t(context,
+                                                  'browse.history_remove'),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(Icons.close,
+                                                  size: 18),
+                                              onPressed: () =>
+                                                  _removeQuery(q),
+                                            ),
+                                            const SizedBox(width: 4),
                                           ],
                                         ),
                                       ),

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -10,9 +11,12 @@ import '../../core/settings_provider.dart';
 import '../../core/utils/thai.dart';
 import '../../data/dao/blobs_dao.dart';
 import '../../data/dao/library_dao.dart';
+import '../browse/cover_thumb.dart' show thumbDecodeWidth;
 import '../reader/reader_router.dart';
 import '../route_observer.dart';
 import '../shell/star_app_bar.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/static_skeleton.dart';
 import 'history_group.dart';
 
 /// History tab (Plan/12 §5): `reading_history` grouped วันนี้ / เมื่อวาน /
@@ -77,13 +81,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     // IndexedStack keeps this tab alive — refresh whenever the shell
-    // switches back to it so a just-finished chapter shows up.
+    // switches back to it so a just-finished chapter shows up. Use the
+    // named tab constants, never literals: the Mix/18+ tabs shifted every
+    // index (fix 2026-11-30).
     ref.listen(tabIndexProvider, (prev, next) {
-      if (next == 4 && _refreshOnNextEnter) {
+      if (next == kTabHistory && _refreshOnNextEnter) {
         _refreshOnNextEnter = false;
         _reload();
       }
-      if (next != 4) _refreshOnNextEnter = true;
+      if (next != kTabHistory) _refreshOnNextEnter = true;
     });
 
     final rows = _rows;
@@ -110,7 +116,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ],
       ),
       body: rows == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const SkeletonList()
           : _body(context, rows),
     );
   }
@@ -138,10 +144,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             .toList();
     final grouped = _grouped(context);
     if (visible.isEmpty) {
-      return Center(
-          child: Text(
-              t(context,
-                  rows.isEmpty ? 'history.empty' : 'library.no_match')));
+      return EmptyState(
+        icon: rows.isEmpty ? Icons.history_toggle_off : Icons.search_off,
+        message: t(
+            context, rows.isEmpty ? 'history.empty' : 'library.no_match'),
+      );
     }
 
     String labelFor(int diffDays, DateTime day) => switch (diffDays) {
@@ -170,22 +177,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ),
         Expanded(
           child: grouped
-              ? ListView(
-                  children: [
-                    for (final g in entryGroups!.entries) ...[
-                      _DayHeader(label: g.key),
-                      for (final e in g.value)
-                        _GroupedHistoryTile(entry: e, onChanged: _reload),
+              ? RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      for (final g in entryGroups!.entries) ...[
+                        _DayHeader(label: g.key),
+                        for (final e in g.value)
+                          _GroupedHistoryTile(entry: e, onChanged: _reload),
+                      ],
                     ],
-                  ],
+                  ),
                 )
-              : ListView(
-                  children: [
-                    for (final g in rowGroups!.entries) ...[
-                      _DayHeader(label: g.key),
-                      for (final row in g.value) _HistoryTile(row: row),
+              : RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      for (final g in rowGroups!.entries) ...[
+                        _DayHeader(label: g.key),
+                        for (final row in g.value)
+                          _HistoryTile(row: row, onChanged: _reload),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
         ),
       ],
@@ -272,9 +288,13 @@ class _DayHeader extends StatelessWidget {
 }
 
 class _HistoryTile extends ConsumerWidget {
-  const _HistoryTile({required this.row});
+  const _HistoryTile({required this.row, this.onChanged});
 
   final HistoryRow row;
+
+  /// Notified after a delete so the screen reloads its rows — the tile
+  /// itself cannot remove the row it is painted from.
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -306,6 +326,7 @@ class _HistoryTile extends ConsumerWidget {
   }
 
   Future<void> _deleteRow(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.selectionClick();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -325,6 +346,7 @@ class _HistoryTile extends ConsumerWidget {
     );
     if (ok != true) return;
     await ref.read(historyDaoProvider).deleteForChapter(row.chapterId);
+    onChanged?.call();
   }
 
   Future<void> _reopen(BuildContext context, WidgetRef ref) async {
@@ -385,6 +407,7 @@ class _GroupedHistoryTile extends ConsumerWidget {
   }
 
   Future<void> _deleteSeries(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.selectionClick();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -463,6 +486,7 @@ class _HistoryCoverState extends ConsumerState<_HistoryCover> {
           width: 48,
           height: 68,
           fit: BoxFit.cover,
+          cacheWidth: thumbDecodeWidth(context, 48),
           errorBuilder: (_, _, _) => _placeholder(context),
         );
       },

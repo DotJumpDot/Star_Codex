@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window color from process start until Flutter's first frame, and
+         behind the Flutter UI afterwards. Matches the default theme's
+         background (app_themes.dart, 'stardust' #121318): the stock
+         template painted WHITE here, so every cold start of this dark app
+         flashed a white screen (review 2026-11-30). -->
+    <color name="star_launch_background">#121318</color>
+</resources>

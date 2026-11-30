@@ -522,12 +522,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (!_autoNext) return;
     if (_atEnd && overscroll > 0) {
       _ensureNext();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     if (_atStart && overscroll < 0) {
       _ensurePrev();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     // Opposing deltas shrink the in-progress pull; same-sign deltas on

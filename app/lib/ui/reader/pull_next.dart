@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/i18n/i18n.dart';
 
@@ -72,6 +74,22 @@ class PullChapterTracker {
   }
 
   void cancel() => _extent = 0;
+}
+
+/// Feed one overscroll delta to [tracker] and tick the finger the moment
+/// the pull crosses its commit threshold — the arm point is then felt,
+/// not only seen on the dot trail. A pull that springs back below the
+/// threshold re-arms and ticks again. [rebuild] is the reader's setState.
+void pullWithFeedback(
+  PullChapterTracker tracker,
+  double overscrollPx,
+  void Function(VoidCallback fn) rebuild,
+) {
+  final wasArmed = tracker.armed;
+  rebuild(() => tracker.add(overscrollPx));
+  if (!wasArmed && tracker.armed) {
+    unawaited(HapticFeedback.mediumImpact());
+  }
 }
 
 /// The floating indicator shown while pulling (Webtoon-style, reworked

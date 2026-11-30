@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ (system splash screen API), light system mode. A style
+         in a versioned folder REPLACES the base one, so it is complete:
+         the launcher icon on the app background instead of the stock white.
+         Night mode has its own copy in values-night-v31. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/star_launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/star_launch_background</item>
+    </style>
+</resources>

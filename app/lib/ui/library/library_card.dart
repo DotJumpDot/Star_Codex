@@ -7,7 +7,7 @@ import '../../core/i18n/i18n.dart';
 import '../../core/providers.dart';
 import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/library_cards.dart';
-import '../browse/cover_thumb.dart';
+import '../browse/cover_thumb.dart' show CoverThumb, thumbDecodeWidth;
 
 /// Library grid card (Plan/12 §3): cover, 1-line Thai title, green
 /// "N ตอนใหม่" badge (visit-reset, db v4), progress hairline, downloaded
@@ -238,6 +238,7 @@ class _CardCoverState extends ConsumerState<_CardCover> {
           width: widget.width,
           height: widget.height,
           fit: BoxFit.cover,
+          cacheWidth: thumbDecodeWidth(context, widget.width),
           errorBuilder: (_, _, _) => _fallback(context),
         );
       },

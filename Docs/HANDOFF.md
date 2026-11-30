@@ -10,6 +10,22 @@
   (2026-10-17), four user-driven UX rounds + the Doujin (18+) page
   landed (2026-10-18/19), and **v1.0.0 → v1.7.3 are live on GitHub
   Releases** (release-signed `StarCodex-<version>.apk`).
+- **UNRELEASED (2026-11-30, after v1.7.3): cold-start perf + UX polish
+  batch.** Lazy tabs (a tab mounts on first visit and stays alive — at
+  cold start only the main feed fires; before, all three Browse pages
+  requested ~20 sites at once), dark Android launch screen + Android 12
+  splash, parallel `main()` startup, theme caching, thumbnail decode
+  caps, deferred janitor/updates work, title-merge caching, pull-to-
+  refresh on Browse/Library/History/Offline, static skeletons, icon
+  empty states, haptics, search-history delete/clear, chapter picker
+  opens on the current chapter, reading position saved on picker jumps,
+  paged-reader Retry fix, Offline tab-index fix + delete-all confirm,
+  "Start reading" label, drawer logo. 387 tests green, analyze clean.
+  Invariants + the reader features the user REJECTED: PLAN_NOTES
+  2026-11-30 (2). On-device/emulator pass still to do. Open perf items
+  (audited, not done): runtime-fetched Sarabun font, `LibraryRepo.load`
+  double chapter scan, downloads tick polling, novel reader non-builder
+  paragraph Column.
 - **v1.7.3 (c872967, rel 764ac17)**: fullscreen cover viewer — tap the
   detail hero's title picture → black fullscreen sheet (pinch 4×,
   double-tap 2.5× at the tap point, tap/✕ closes). Opens instantly from

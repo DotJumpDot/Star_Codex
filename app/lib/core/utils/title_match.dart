@@ -25,6 +25,23 @@ class TitleCandidate {
   final List<String> altNorms;
 }
 
+/// Memo for [latinOnlyNorm] over NORMALIZED titles. `matchTitles` runs it
+/// on both sides of every compared pair, and the feed's similar-band pass
+/// is O(N²) over all groups on every emission — while `latinOnlyNorm`
+/// re-normalizes from scratch (three regex passes) each call. Memoized,
+/// a pair costs one Jaro–Winkler. Keyed by the already-normalized input;
+/// bounded, cleared wholesale at the cap (browse titles are short-lived).
+const _latinMemoCap = 8192;
+final _latinMemo = <String, String?>{};
+
+String? _latinOnly(String norm) {
+  if (_latinMemo.length >= _latinMemoCap) _latinMemo.clear();
+  if (!_latinMemo.containsKey(norm)) {
+    _latinMemo[norm] = latinOnlyNorm(norm);
+  }
+  return _latinMemo[norm];
+}
+
 /// The Plan/07 §2 decision table. Empty norms never match (unknown ≠ same).
 TitleMatchKind matchTitles(TitleCandidate a, TitleCandidate b,
     {double fuzzyMerge = 0.95, double similarBand = 0.88}) {
@@ -39,8 +56,8 @@ TitleMatchKind matchTitles(TitleCandidate a, TitleCandidate b,
   // LATIN-ONLY parts are identical, which is the same work. Only fires
   // when both sides keep ≥12 latin chars (latinOnlyNorm guard), so short
   // generic English titles can't link unrelated series.
-  final la = latinOnlyNorm(a.norm);
-  final lb = latinOnlyNorm(b.norm);
+  final la = _latinOnly(a.norm);
+  final lb = _latinOnly(b.norm);
   if (la != null && lb != null && la == lb) return TitleMatchKind.fuzzy;
   final jw = jaroWinkler(a.norm, b.norm);
   if (jw >= fuzzyMerge) return TitleMatchKind.fuzzy;

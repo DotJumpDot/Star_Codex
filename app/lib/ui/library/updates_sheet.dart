@@ -10,7 +10,9 @@ import '../../core/utils/relative_time.dart';
 import '../../core/utils/thai.dart';
 import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/updates_repo.dart';
+import '../browse/cover_thumb.dart' show thumbDecodeWidth;
 import '../reader/reader_router.dart';
+import '../widgets/empty_state.dart';
 import 'updates_controller.dart';
 
 /// Library AppBar bell (doc 13 §B): badge = unseen chapters; opens the
@@ -92,9 +94,9 @@ Future<void> showUpdatesSheet(BuildContext context, WidgetRef ref) async {
               ),
               if (state.groups.isEmpty)
                 Expanded(
-                  child: Center(
-                    child: Text(t(context, 'updates.empty'),
-                        style: Theme.of(context).textTheme.bodySmall),
+                  child: EmptyState(
+                    icon: Icons.notifications_none,
+                    message: t(context, 'updates.empty'),
                   ),
                 )
               else
@@ -221,6 +223,7 @@ class _FeedCoverState extends ConsumerState<_FeedCover> {
           width: 48,
           height: 68,
           fit: BoxFit.cover,
+          cacheWidth: thumbDecodeWidth(context, 48),
           errorBuilder: (_, _, _) => _placeholder(context),
         );
       },

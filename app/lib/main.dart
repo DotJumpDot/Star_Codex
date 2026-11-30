@@ -15,6 +15,7 @@ import 'core/providers.dart';
 import 'data/dao/settings_dao.dart';
 import 'data/db.dart';
 import 'data/sources/source_registry.dart';
+import 'ui/library/updates_controller.dart';
 import 'ui/webview/challenge_dialog.dart';
 
 /// Doc 13 §A: Wi-Fi-only downloads (default ON) — mobile data keeps the
@@ -40,9 +41,11 @@ Future<void> main() async {
   // (PaintingBinding handles it), so a large cap is safe on
   // constrained devices.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 500 << 20;
-  await I18nService.load();
-  final db = await openDb();
-  final libraryDir = await defaultLibraryDir();
+  // i18n, the DB open and the library dir are independent — they run
+  // together instead of three serial platform round-trips before runApp.
+  final i18n = I18nService.load();
+  final (db, libraryDir) = await (openDb(), defaultLibraryDir()).wait;
+  await i18n;
   final initialSettings = await SettingsDao(db).getAll();
   // One shared limiter + http door for everything (review pass: a detached
   // RateLimiter would silently drop image-host registration). The WAF gate
@@ -68,22 +71,26 @@ Future<void> main() async {
     sourcesProvider.overrideWith((ref) => SourcesController(sources)),
     unmeteredCheckProvider.overrideWithValue(isUnmeteredNow),
   ]);
-  // Cache janitor 10 s after app start (Plan/03 §LRU): startup pass includes
-  // integrity (orphan/missing-file cleanup + doc-13 download demotion),
-  // later runs are LRU-only.
+  // Cache janitor 30 s after app start (Plan/03 §LRU): startup pass
+  // includes integrity (orphan/missing-file cleanup + doc-13 download
+  // demotion), later runs are LRU-only. The integrity pass stats every
+  // blob and does a DB lookup per file — off the first 30 s, while the
+  // first feed and its covers own the UI thread's attention.
   // Scheduled here (not in a widget) so tests never inherit a timer.
-  Timer(const Duration(seconds: 10), () {
+  Timer(const Duration(seconds: 30), () {
     container.read(cacheJanitorProvider).runNow(withIntegrity: true);
   });
   // Downloads worker: 1 s tick while the app runs (doc 13 §A — v1 has no
   // background service; the Offline tab says so).
   container.read(downloadsRepoProvider).start();
-  // Updates check on open when stale (> 6 h, doc 13 §B) — fire and forget;
-  // the bell feed refreshes itself.
-  unawaited(container
-      .read(updatesRepoProvider)
-      .checkAll()
-      .catchError((_) => 0));
+  // Updates check on open when stale (> 6 h, doc 13 §B) — deferred: its
+  // per-link detail fetches share the per-host limiters with feed pages
+  // and cover thumbnails, so the first feed gets the gate to itself.
+  // Through the controller (not the repo) so the bell reloads when the
+  // check lands; check() swallows its own errors.
+  Timer(const Duration(seconds: 45), () {
+    unawaited(container.read(updatesControllerProvider.notifier).check());
+  });
   runApp(UncontrolledProviderScope(
     container: container,
     child: const StarCodexApp(),

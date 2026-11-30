@@ -293,5 +293,11 @@
   "reader.first": "First chapter — no previous chapter",
   "settings.source_unlock": "Unlock site (verify WAF)",
   "waf.challenge_title": "Verify to unlock this site",
-  "waf.challenge_hint": "Tap the checkmark in the page once and wait a moment — the app unlocks automatically and closes this window"
+  "waf.challenge_hint": "Tap the checkmark in the page once and wait a moment — the app unlocks automatically and closes this window",
+  "detail.start_reading": "Start",
+  "detail.start_reading_with": "Start · Ch.{n}",
+  "offline.delete_all_title": "Delete all downloaded chapters of this series?",
+  "offline.delete_all_body": "The files are removed from this device. You need to download them again to read offline.",
+  "browse.history_clear": "Clear search history",
+  "browse.history_remove": "Remove this search"
 }

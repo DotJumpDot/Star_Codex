@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/i18n.dart';
@@ -6,6 +7,8 @@ import '../../data/dao/library_dao.dart';
 import '../../data/repo/library_cards.dart';
 import '../detail/detail_screen.dart';
 import '../shell/star_app_bar.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/static_skeleton.dart';
 import 'library_card.dart';
 import 'updates_sheet.dart';
 import 'library_controller.dart';
@@ -409,35 +412,59 @@ class _LibraryBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(libraryControllerProvider.notifier);
     if (state.loading) {
-      return const Center(child: CircularProgressIndicator());
+      // First load only (see LibraryController.load) — a static skeleton,
+      // not a spinner, so the page keeps its final shape.
+      return state.listView
+          ? const SkeletonList(coverWidth: 120, coverHeight: 170)
+          : LayoutBuilder(
+              builder: (context, constraints) => SkeletonGrid(
+                columns: gridColumnsFor(constraints.maxWidth),
+              ),
+            );
     }
     final visible = state.visible;
     if (visible.isEmpty) {
-      return Center(child: Text(t(context, state.cards.isEmpty
-          ? 'library.empty'
-          : 'library.no_match')));
+      final emptyLibrary = state.cards.isEmpty;
+      return EmptyState(
+        icon: emptyLibrary
+            ? Icons.collections_bookmark_outlined
+            : Icons.search_off,
+        message: t(
+            context, emptyLibrary ? 'library.empty' : 'library.no_match'),
+      );
     }
     final selectionMode = state.selection.isNotEmpty;
 
     if (state.listView) {
-      return ListView.builder(
-        itemCount: visible.length,
-        itemBuilder: (context, i) => _row(context, ref, visible[i],
-            selectionMode),
+      return RefreshIndicator(
+        onRefresh: controller.load,
+        child: ListView.builder(
+          // Always scrollable so pull-to-refresh also works on a short list.
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: visible.length,
+          itemBuilder: (context, i) => _row(context, ref, visible[i],
+              selectionMode),
+        ),
       );
     }
     return LayoutBuilder(builder: (context, constraints) {
-      final cols = (constraints.maxWidth ~/ 170).clamp(2, 3);
-      return GridView.builder(
-        padding: const EdgeInsets.all(4),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cols,
-          childAspectRatio: 0.58,
+      // Same formula as the skeleton above — grid and placeholder agree.
+      final cols = gridColumnsFor(constraints.maxWidth);
+      return RefreshIndicator(
+        onRefresh: controller.load,
+        child: GridView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(4),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            childAspectRatio: 0.58,
+          ),
+          itemCount: visible.length,
+          itemBuilder: (context, i) =>
+              _card(context, ref, visible[i], selectionMode),
         ),
-        itemCount: visible.length,
-        itemBuilder: (context, i) =>
-            _card(context, ref, visible[i], selectionMode),
       );
     });
   }
@@ -462,7 +489,10 @@ class _LibraryBody extends ConsumerWidget {
           _open(context, ref, card);
         }
       },
-      onLongPress: () => controller.toggleSelect(card.seriesId),
+      onLongPress: () {
+        HapticFeedback.selectionClick();
+        controller.toggleSelect(card.seriesId);
+      },
     );
   }
 
@@ -480,7 +510,10 @@ class _LibraryBody extends ConsumerWidget {
           _open(context, ref, card);
         }
       },
-      onLongPress: () => controller.toggleSelect(card.seriesId),
+      onLongPress: () {
+        HapticFeedback.selectionClick();
+        controller.toggleSelect(card.seriesId);
+      },
     );
   }
 }

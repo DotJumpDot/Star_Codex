@@ -1926,3 +1926,120 @@ black fullscreen dialog. Invariants for anyone touching covers:
   file IO (temp dirs, fixture writes) must live in `setUp()`, never
   inside the testWidgets body — under FakeAsync it hangs with a
   SILENT 60 s timeout, zero output including debugPrints.
+
+## 2026-11-30 (2) — Cold-start perf + UX polish batch (unreleased)
+
+User request: "review, find room to improve and try do them" (three
+read-only audits first: reader UX, library/settings/detail UX, perf).
+**Reader features the user REJECTED — do not propose them again:** an
+on-screen page indicator/scrubber ("too many things on reading, I like
+it clean"), double-tap zoom in the paged reader (pinch is enough;
+accidental double-taps), and a brightness control (the phone has one).
+
+Startup / perf invariants:
+
+- **LAZY TABS** (shell.dart): the IndexedStack mounts a tab the FIRST
+  time it is selected and keeps it mounted afterwards; unvisited slots
+  are `SizedBox.shrink()`. Before this, all seven tabs were built on the
+  first frame and all three Browse pages fired ~20 site requests at cold
+  start while only the main tab was visible. `_visited.add(index)` runs
+  in build with no setState — a new index always arrives through the
+  `tabIndexProvider` watch, so that build IS the mounting rebuild.
+  Anything a hidden tab used to do at startup (Library/Updates bell DB
+  reads, Offline ready-list) now happens on its first visit.
+- **Tab constants** `kTabBrowse … kTabSettings` live in core/providers.dart
+  and MUST mirror the shell's `_pages` order. Listeners use the names —
+  the Offline tab had listened for the literal `3` (= Library) ever since
+  the Mix and 18+ tabs were inserted ahead of it.
+- **Tab fade**: `_TabFade` (180 ms fade-in of the incoming tab, honors
+  `disableAnimations`). NEVER wrap the IndexedStack in an
+  AnimatedSwitcher / key it by index — that rebuilds every tab's subtree
+  and throws away all tab state; only the opacity above it may animate.
+- **Android launch screen**: `@color/star_launch_background` (#121318 =
+  the default theme's background) is `windowBackground` in `values/` and
+  `values-night/`, and `windowSplashScreenBackground` in `values-v31/` +
+  `values-night-v31/` (Android 12+ shows the launcher icon on it). The
+  stock template's `drawable*/launch_background.xml` (hard-coded WHITE)
+  is deleted. A style in a versioned folder REPLACES the base style and
+  the night qualifier outranks the version qualifier — keep all four
+  folders in sync when touching the launch theme. A user on a LIGHT app
+  theme sees a dark→light first frame; the launch color follows the
+  default, not the persisted setting (native side cannot read it).
+- **main() order**: i18n ∥ `openDb` ∥ library dir (record `.wait`), then
+  settings + sources. Cache janitor's integrity pass moved 10 s → 30 s
+  (it stats every blob). Updates check moved to 45 s and now goes through
+  `updatesControllerProvider.notifier.check()` so the bell reloads when
+  it lands (the bare repo call never refreshed a mounted bell).
+- **ThemeData memo** (app.dart): one instance per `theme id|font id`; the
+  font is read with `select` — the app widget used to rebuild the whole
+  theme (ColorScheme.fromSeed + GoogleFonts) on every settings write.
+- **Thumbnails decode at box width**: `thumbDecodeWidth(context, w)` in
+  cover_thumb.dart → `Image.file(cacheWidth:)` on every thumb (browse
+  card, library card, detail hero, history/offline/updates covers). The
+  blob store keeps full-resolution WebP; a 92×128 thumb used to decode
+  and cache all of it. `cover_viewer.dart` stays full-size on purpose.
+- **Browse emission coalescing**: `BrowseController._emitCardDoneSoon`
+  re-emits at most once per 400 ms during the background backfill (every
+  emission re-runs filter+sort and every mounted card's LayoutBuilder /
+  TextPainter pass). The final pass always emits; the timer is cancelled
+  in `dispose` (a pending Timer at widget-test teardown is fine only
+  because the tree — and the notifier — is disposed first).
+- **Title-merge caches**: `_titleCandidates` (browse_merge.dart) and
+  `_latinMemo` (title_match.dart) — bounded (8192, cleared wholesale).
+  `annotateSimilar` skips pairs whose length ratio is < 0.4 (Jaro ≤
+  (2 + s/l)/3 and Winkler adds ≤ 0.4·(1 − Jaro), so such a pair cannot
+  reach the 0.88 band). The O(N²) pass used to re-normalize both titles
+  with three regex passes per pair.
+- **Janitor integrity pass**: surviving hashes in a `Set` instead of one
+  DB query per file.
+
+UX invariants:
+
+- **Pull-to-refresh** (`RefreshIndicator` + `AlwaysScrollableScrollPhysics`)
+  on Browse (→ `retry()`), Library (→ `load()`), History and Offline
+  (→ `_reload`). There was none anywhere before.
+- **Static skeletons**: `ui/widgets/static_skeleton.dart`
+  (`SkeletonList` / `SkeletonGrid` / `gridColumnsFor`). Library, History
+  and Offline show them instead of a bare spinner; they are deliberately
+  NOT animated (see the FakeAsync rule above). `LibraryController.load`
+  raises `loading` only while there are no cards — a reload after
+  add/remove keeps the list on screen.
+- **Empty states**: `ui/widgets/empty_state.dart` (icon + message +
+  optional action) on Browse, Library, History, Offline, Updates.
+- **Haptics**: long-press quick actions (`mediumImpact`), library
+  selection + history delete dialogs (`selectionClick`), and the
+  pull-to-switch ARM tick — `pullWithFeedback` in pull_next.dart ticks on
+  every not-armed → armed transition, so a pull that springs back below
+  the threshold re-arms and ticks again (intended).
+- **Search overlay history**: per-row ✕ (`SearchHistoryDao.delete`) and
+  clear-all. The recent-queries future lives in a field, re-read on every
+  open through `ref.listenManual(searchOpenProvider)` in initState
+  (auto-closed with the element) — never a DB read per rebuild, and none
+  while the sheet is closed.
+- **Chapter picker** is a StatefulWidget owning its ScrollController:
+  fixed row extent 52, opens scrolled so the CURRENT chapter is centered
+  (clamped). Picker picks in the paged and novel readers save progress
+  before the swap (they used to jump without saving).
+- **Paged reader per-page Retry** clears `_error` before re-fetching — it
+  stayed set forever, so the page could never recover.
+- Settings prefetch slider is 3–12 like the drawer (2 fell outside the
+  drawer's range). Detail primary action reads "เริ่มอ่าน ต.N"
+  (`detail.start_reading*`) while `vm.lastReadChapterId == null`. Offline
+  "delete all" confirms (`offline.delete_all_title/body`); its
+  chapter-delete sheet resolves the chapter future once in initState.
+- **Drawer header** shows `assets/branding/logo.png` (216 px, LANCZOS
+  resize of `Picture/star_codex_icon.png`) as a 48 dp rounded badge.
+
+Widget-test lesson (also in AGENTS.md): hidden IndexedStack tabs are
+OFFSTAGE for default finders — `find.byType(X)` skips them, so
+`findsNothing` on a hidden tab passes whether or not it is mounted.
+Assert mounted-ness with `skipOffstage: false` (shell_lazy_tabs_test).
+
+Found by the audits, deliberately NOT done (user call): Sarabun is
+fetched at runtime by google_fonts (first-launch font swap + a Google
+dependency; bundling the default family contradicts app_fonts.dart's
+"no bundled assets" note). Still open: fat APK / split-ABI (HANDOFF),
+`LibraryRepo.load` scanning the chapter table twice, the downloads tick
+polling settings + connectivity every second, the novel reader building
+a non-builder Column over every paragraph, novel chapter switches
+bypassing `replaceReaderRoute` (harmless today).

@@ -38,6 +38,13 @@ final appearanceProvider =
 /// its own — this key reaches the root navigator from anywhere.
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
+/// ThemeData per (theme id, font id). `buildTheme` runs a full
+/// ColorScheme.fromSeed plus the GoogleFonts text theme — not free, and
+/// the app widget used to rebuild it on EVERY settings write (reader-mode
+/// flips, library sort, …) because it watched the whole settings map.
+/// An unchanged pair now reuses the same instance.
+final _themeCache = <String, ThemeData>{};
+
 class StarCodexApp extends ConsumerWidget {
   const StarCodexApp({super.key});
 
@@ -45,11 +52,15 @@ class StarCodexApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(languageProvider);
     final spec = ref.watch(appearanceProvider);
-    final font =
-        fontById(ref.watch(settingsProvider).get('ui_font', 'sarabun'));
+    // Only a font change rebuilds the theme — not every settings write.
+    final font = fontById(ref.watch(
+        settingsProvider.select((s) => s.get('ui_font', 'sarabun'))));
     // One complete ThemeData per spec — themeMode stays dark so platform
     // brightness can never fight the selected palette.
-    final theme = buildTheme(spec, fontFamily: font.family);
+    final theme = _themeCache.putIfAbsent(
+      '${spec.id}|${font.id}',
+      () => buildTheme(spec, fontFamily: font.family),
+    );
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       navigatorObservers: [starRouteObserver],

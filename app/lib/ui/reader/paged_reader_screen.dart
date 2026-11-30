@@ -374,12 +374,12 @@ class _PagedReaderScreenState extends ConsumerState<PagedReaderScreen> {
     final onFirst = _page == 0;
     if (onLast && overscroll > 0) {
       _ensureNext();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     if (onFirst && overscroll < 0) {
       _ensurePrev();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     if (_pull.dragging &&
@@ -847,8 +847,16 @@ class _PagedReaderScreenState extends ConsumerState<PagedReaderScreen> {
       ref,
       vm: vm,
       current: loaded.chapter,
-      onPick: (chapter, sourceId) {
-        replaceReaderRoute(
+      onPick: (chapter, sourceId) async {
+        // Same rule as _goNext/_goPrev: land the progress write before the
+        // swap — the picker used to jump without saving, so the page the
+        // reader left from was never recorded.
+        await _saveProgress(
+          _page,
+          completed: _page == loaded.pages.length - 1,
+        );
+        if (!mounted) return;
+        await replaceReaderRoute(
           context,
           (_) => PagedReaderScreen(
             chapter: chapter,
@@ -935,7 +943,13 @@ class _PageSlotPagedState extends ConsumerState<_PageSlotPaged> {
         child: OutlinedButton.icon(
           icon: const Icon(Icons.refresh, size: 16),
           label: Text(t(context, 'common.retry')),
-          onPressed: () => setState(() => _future = _load()),
+          // Clear the error FIRST: it used to stay set forever, so the
+          // retry re-fetched behind an error UI that never went away and
+          // the page could never recover (review 2026-11-30).
+          onPressed: () => setState(() {
+            _error = null;
+            _future = _load();
+          }),
         ),
       );
     }

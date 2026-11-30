@@ -92,6 +92,8 @@ flutter:
 
   assets:
     - assets/i18n/
+    # Drawer header logo (216 px, generated from Picture/star_codex_icon.png).
+    - assets/branding/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

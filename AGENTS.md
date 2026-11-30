@@ -178,6 +178,12 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   Exception: it is safe when a test mounts exactly ONE screen with no
   other tabs and its load already drained (library_widget_test does this
   for bottom-sheet interaction).
+- **Hidden IndexedStack tabs are OFFSTAGE for default finders** —
+  `find.byType(X)` skips them, so `findsNothing` on a hidden tab passes
+  whether or not it is mounted. To assert that a tab is (or is not) in
+  the tree use `find.byType(X, skipOffstage: false)` (shell_lazy_tabs
+  test, 2026-11-30 — the first version "proved" laziness with finders
+  that could not see mounted tabs).
 - A single `pump(const Duration(milliseconds: 300))` may NOT complete a
   modal-bottom-sheet entrance for tap targeting — use `pumpAndSettle` in
   the single-screen case above, or tap after two pumps.

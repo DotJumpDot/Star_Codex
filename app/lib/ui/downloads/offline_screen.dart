@@ -11,7 +11,10 @@ import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/downloads_repo.dart';
 import 'downloads_controller.dart';
 import 'queue_section.dart';
+import '../browse/cover_thumb.dart' show thumbDecodeWidth;
 import '../shell/star_app_bar.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/static_skeleton.dart';
 
 /// Offline tab (doc 13 §A): the TRUTHFUL ready-offline list (files on disk
 /// only) + the live download queue. "ล้างแคช" never touches this list —
@@ -45,9 +48,11 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
     ref.listen(downloadsControllerProvider, (prev, next) {
       if (prev?.rows != next.rows) _reload();
     });
-    // Tab re-entry (IndexedStack keeps state) → refresh too.
+    // Tab re-entry (IndexedStack keeps state) → refresh too. Named tab
+    // constants only — this listener compared against the bare `3`
+    // (= Library) and missed the Offline tab entirely (fix 2026-11-30).
     ref.listen(tabIndexProvider, (prev, next) {
-      if (next == 3) _reload();
+      if (next == kTabOffline) _reload();
     });
 
     final quota = ref
@@ -72,56 +77,60 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
         ],
       ),
       body: ready == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                _StorageHeader(pinnedBytes: snapshot.pinnedBytes, quotaBytes: quota),
-                if (snapshot.wifiPaused)
-                  ListTile(
-                    leading: const Icon(Icons.wifi_off),
-                    dense: true,
-                    title: Text(t(context, 'offline.wifi_paused'),
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ),
-                if (snapshot.rows.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Text(t(context, 'offline.queue_section'),
-                        style: Theme.of(context).textTheme.titleSmall),
-                  ),
-                  QueueSection(rows: snapshot.rows),
-                ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text(t(context, 'offline.ready_section'),
-                      style: Theme.of(context).textTheme.titleSmall),
-                ),
-                if (ready.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(t(context, 'offline.empty'),
+          ? const SkeletonList()
+          : RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  _StorageHeader(
+                      pinnedBytes: snapshot.pinnedBytes, quotaBytes: quota),
+                  if (snapshot.wifiPaused)
+                    ListTile(
+                      leading: const Icon(Icons.wifi_off),
+                      dense: true,
+                      title: Text(t(context, 'offline.wifi_paused'),
                           style: Theme.of(context).textTheme.bodySmall),
                     ),
-                  )
-                else
-                  for (final s in ready)
-                    _ReadySeriesTile(
-                        series: s, onChanged: _reload),
-                ListTile(
-                  dense: true,
-                  title: Text(
-                    t(context, 'offline.foreground_note'),
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant),
+                  if (snapshot.rows.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(t(context, 'offline.queue_section'),
+                          style: Theme.of(context).textTheme.titleSmall),
+                    ),
+                    QueueSection(rows: snapshot.rows),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Text(t(context, 'offline.ready_section'),
+                        style: Theme.of(context).textTheme.titleSmall),
                   ),
-                ),
-              ],
+                  if (ready.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: EmptyState(
+                        icon: Icons.cloud_download_outlined,
+                        message: t(context, 'offline.empty'),
+                      ),
+                    )
+                  else
+                    for (final s in ready)
+                      _ReadySeriesTile(series: s, onChanged: _reload),
+                  ListTile(
+                    dense: true,
+                    title: Text(
+                      t(context, 'offline.foreground_note'),
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
             ),
     );
   }
@@ -212,6 +221,27 @@ class _ReadySeriesTile extends ConsumerWidget {
   }
 
   Future<void> _deleteAll(BuildContext context, WidgetRef ref) async {
+    // Destructive and irreversible (the files leave the device) — confirm
+    // first, same shape as the history clear-all dialog.
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t(context, 'offline.delete_all_title')),
+        content: Text('${series.title}\n'
+            '${t(context, 'offline.delete_all_body')}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(t(context, 'common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(t(context, 'offline.delete_all')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     final repo = ref.read(libraryRepoProvider);
     await repo.removeSeriesDownloads(series.seriesId);
     onChanged();
@@ -248,14 +278,24 @@ class _ChapterDeleteSheet extends ConsumerStatefulWidget {
 class _ChapterDeleteSheetState extends ConsumerState<_ChapterDeleteSheet> {
   final _picked = <int>{};
 
+  /// Resolved ONCE per sheet: a future created inside `build` restarted
+  /// the DB read on every checkbox toggle (list flashed/reordered).
+  late final Future<List<(int, double)>> _chapters;
+
+  @override
+  void initState() {
+    super.initState();
+    _chapters =
+        ref.read(chaptersDaoProvider).byIds(widget.series.chapterIds);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final dao = ref.watch(chaptersDaoProvider);
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.7,
         child: FutureBuilder(
-          future: dao.byIds(widget.series.chapterIds),
+          future: _chapters,
           builder: (context, snap) {
             final chapters = snap.data ?? const <(int, double)>[];
             return Column(
@@ -333,6 +373,7 @@ class _OfflineCoverState extends ConsumerState<_OfflineCover> {
           width: 48,
           height: 68,
           fit: BoxFit.cover,
+          cacheWidth: thumbDecodeWidth(context, 48),
           errorBuilder: (_, _, _) => _placeholder(context),
         );
       },

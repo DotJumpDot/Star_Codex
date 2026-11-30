@@ -92,8 +92,15 @@ class BlobStore {
     var rowsDropped = 0;
     var filesDeleted = 0;
     final rows = await _dao.all();
+    // Hashes of the rows that survive this pass. The directory walk below
+    // checks against this Set — it used to run one DB query PER FILE
+    // (thousands of platform-channel round-trips on the UI isolate for a
+    // full cache; review 2026-11-30).
+    final known = <String>{};
     for (final row in rows) {
-      if (!await File(absolutePath(row.path)).exists()) {
+      if (await File(absolutePath(row.path)).exists()) {
+        known.add(row.hash);
+      } else {
         await _dao.delete(row.hash);
         rowsDropped++;
       }
@@ -103,8 +110,7 @@ class BlobStore {
         if (entity is! File) continue;
         final rel = p.relative(entity.path, from: _root.path);
         final name = p.basenameWithoutExtension(rel);
-        final hasRow = await _dao.byHash(name) != null;
-        if (!hasRow) {
+        if (!known.contains(name)) {
           await entity.delete();
           filesDeleted++;
         }

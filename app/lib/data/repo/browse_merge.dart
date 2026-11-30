@@ -28,7 +28,23 @@ class BrowseCandidate {
   final String? type;
   final int? lastUpdatedMs;
 
-  TitleCandidate get candidate => TitleCandidate.fromRaw(title);
+  /// Prepared lazily through the title cache — see [_candidateCache].
+  TitleCandidate get candidate => _candidateCache(title);
+}
+
+/// Normalized-title cache for listing tiles. Grouping re-runs on every
+/// feed emission: each incoming tile is compared with every existing
+/// member and `annotateSimilar` with every pair, and the getter used to
+/// build a fresh `TitleCandidate` (a three-regex normalization) on each
+/// access — tens of thousands of re-normalizations of the same handful of
+/// titles per pass (review 2026-11-30). Listings carry no alt titles, so
+/// the raw title is the whole key. Bounded: cleared wholesale at the cap.
+const _titleCandidateCap = 8192;
+final _titleCandidates = <String, TitleCandidate>{};
+
+TitleCandidate _candidateCache(String title) {
+  if (_titleCandidates.length >= _titleCandidateCap) _titleCandidates.clear();
+  return _titleCandidates[title] ??= TitleCandidate.fromRaw(title);
 }
 
 /// One merged result card (Plan/08): one real series, N source members.
@@ -197,13 +213,17 @@ void annotateSimilar(List<SearchGroup> groups) {
   for (final g in groups) {
     g.similarTo.clear();
   }
+  final primaries = [for (final g in groups) g.primary.candidate];
   for (var i = 0; i < groups.length; i++) {
     for (var j = i + 1; j < groups.length; j++) {
-      if (matchTitles(
-            groups[i].primary.candidate,
-            groups[j].primary.candidate,
-          ) ==
-          TitleMatchKind.similar) {
+      // Length pre-filter before the O(n²) Jaro–Winkler: with m ≤ |short|
+      // matches, Jaro ≤ (2 + |short|/|long|)/3 and Winkler adds at most
+      // 0.4·(1 − Jaro), so |short|/|long| < 0.4 caps the score below the
+      // 0.88 band — such a pair can never be "similar".
+      final na = primaries[i].norm.length;
+      final nb = primaries[j].norm.length;
+      if (na < nb ? na * 5 < nb * 2 : nb * 5 < na * 2) continue;
+      if (matchTitles(primaries[i], primaries[j]) == TitleMatchKind.similar) {
         groups[i].similarTo.add(j);
         groups[j].similarTo.add(i);
       }

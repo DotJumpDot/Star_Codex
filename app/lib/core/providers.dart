@@ -135,6 +135,18 @@ final browseRepoProvider = Provider((ref) => BrowseRepo(
 /// (tag chip tap, doc 09 §4) without lifting shell state.
 final tabIndexProvider = StateProvider<int>((ref) => 0);
 
+/// Tab indices — the single source of truth for the shell's page order
+/// (shell.dart `_pages`). Listeners MUST use these names: the Offline tab
+/// listened for the literal `3` (= Library today) ever since the Mix and
+/// 18+ tabs were inserted ahead of it (review 2026-11-30).
+const kTabBrowse = 0;
+const kTabMix = 1;
+const kTabAdult = 2;
+const kTabLibrary = 3;
+const kTabHistory = 4;
+const kTabOffline = 5;
+const kTabSettings = 6;
+
 /// Global header search overlay (slides over every tab from the top
 /// right; submit jumps to Browse and runs the merged search).
 final searchOpenProvider = StateProvider<bool>((ref) => false);

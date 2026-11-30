@@ -421,21 +421,48 @@ class BrowseController extends StateNotifier<BrowseState> {
         // carry no dates; some covers are dead/AVIF): backfill EVERY
         // undated card in the background (one detail fetch, persisted —
         // the newest chapter's stamp becomes the card date; the
-        // cross-source probe stays budgeted) — re-enriching JUST the
-        // finished card each time so its date/cover pops in.
+        // cross-source probe stays budgeted). Each finished card is
+        // re-enriched right away; the EMISSION is coalesced (see
+        // [_emitCardDoneSoon]) so the finished card's date/cover pops in
+        // without rebuilding the whole list once per card.
         await _repo.materializeIncompleteGroups(
           groups,
           onCardDone: (done) async {
             await _repo.enrichGroups([done]);
-            if (mounted) state = state.copyWith();
+            _emitCardDoneSoon();
           },
         );
+        // The final pass covers whatever the window had not flushed yet.
+        _cardEmit?.cancel();
+        _cardEmit = null;
         await _repo.enrichGroups(groups);
         if (mounted) state = state.copyWith();
       } catch (_) {
         // enrichment/materialization is best-effort
       }
     }());
+  }
+
+  /// How often the background backfill may re-emit the list. Six workers
+  /// finish cards back to back, and every emission re-runs filter + sort
+  /// over ALL groups plus each mounted card's LayoutBuilder/TextPainter
+  /// pass — once per card that was a rebuild storm during the first minute
+  /// of every feed (review 2026-11-30). The final pass in
+  /// [_enrichInBackground] always emits, so nothing is left unpainted.
+  static const _cardEmitWindow = Duration(milliseconds: 400);
+  Timer? _cardEmit;
+
+  void _emitCardDoneSoon() {
+    _cardEmit ??= Timer(_cardEmitWindow, () {
+      _cardEmit = null;
+      if (mounted) state = state.copyWith();
+    });
+  }
+
+  @override
+  void dispose() {
+    _cardEmit?.cancel();
+    super.dispose();
   }
 
   /// Progressive first paint (2026-10-28): the repo emits the merged

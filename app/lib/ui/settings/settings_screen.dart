@@ -60,12 +60,14 @@ class SettingsScreen extends ConsumerWidget {
                 ),
             ]),
           ),
+          // Same 3–12 range as the reader drawer's slider (a value of 2
+          // set here fell outside the drawer's range and threw there).
           _SliderTile(
             label: t(context, 'reader.prefetch_ahead'),
             value: settings.getInt('reader_prefetch_ahead', 6).toDouble(),
-            min: 2,
+            min: 3,
             max: 12,
-            divisions: 10,
+            divisions: 9,
             format: (v) => '${v.round()}',
             onChanged: (v) =>
                 _set(ref, 'reader_prefetch_ahead', '${v.round()}'),

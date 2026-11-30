@@ -112,6 +112,12 @@ Future<void> main() async {
     await settle(tester);
     expect(find.byType(Image), findsOneWidget);
     expect(find.byIcon(Icons.image_outlined), findsNothing);
+    // Decode cap: the default 64-px box at the test view's pixel ratio —
+    // never the stored blob's full source resolution. `Image` hands the cap
+    // to the provider as a ResizeImage (the widget itself keeps no field).
+    final image = tester.widget<Image>(find.byType(Image));
+    final resized = image.image as ResizeImage;
+    expect(resized.width, (64 * tester.view.devicePixelRatio).round());
     expect(pipeline.requested, [
       'https://site.example/a-cover-214x300.jpg',
       'https://site.example/a-cover.jpg',

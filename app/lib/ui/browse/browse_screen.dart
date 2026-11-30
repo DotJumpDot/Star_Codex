@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +9,7 @@ import '../../data/repo/browse_repo.dart';
 import '../../data/sources/source_registry.dart';
 import '../detail/detail_screen.dart';
 import '../shell/star_app_bar.dart';
+import '../widgets/empty_state.dart';
 import 'browse_controller.dart';
 import 'filter_sheet.dart';
 import 'result_card.dart';
@@ -175,29 +177,24 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
             child: state.loading && visible.isEmpty
                 ? const _SkeletonList()
                 : visible.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            t(context, 'browse.empty'),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.refresh, size: 18),
-                            label: Text(t(context, 'common.retry')),
-                            onPressed: () => controller.retry(),
-                          ),
-                        ],
-                      ),
+                ? EmptyState(
+                    icon: Icons.search_off,
+                    message: t(context, 'browse.empty'),
+                    action: OutlinedButton.icon(
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: Text(t(context, 'common.retry')),
+                      onPressed: () => controller.retry(),
                     ),
                   )
-                : ListView.builder(
-                    itemCount: visible.length,
-                    itemBuilder: (context, i) {
+                // Pull-to-refresh re-runs whatever is showing (the toolbar
+                // refresh button does the same) — AlwaysScrollable keeps
+                // the gesture alive on a feed shorter than the screen.
+                : RefreshIndicator(
+                    onRefresh: () => controller.retry(),
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: visible.length,
+                      itemBuilder: (context, i) {
                       final isLast = i == visible.length - 1;
                       if (isLast && !state.endReached && !state.loadingMore) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -239,6 +236,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                         ],
                       );
                     },
+                    ),
                   ),
           ),
         ],
@@ -249,6 +247,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
   /// Long-press quick actions (Plan/08 §Result card): add to library
   /// (Plan/07 §3.2 merge) + open the source page in the browser.
   void _quickActions(BuildContext context, SearchGroup group) {
+    HapticFeedback.mediumImpact();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,

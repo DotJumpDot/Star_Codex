@@ -22,5 +22,10 @@ class SearchHistoryDao {
     return rows.map((r) => r['query'] as String).toList(growable: false);
   }
 
+  /// Drop one recent query (the overlay's per-row ✕). A no-op on an
+  /// unknown string.
+  Future<int> delete(String query) =>
+      db.delete('search_history', where: 'query = ?', whereArgs: [query]);
+
   Future<int> clear() => db.delete('search_history');
 }

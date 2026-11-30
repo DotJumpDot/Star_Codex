@@ -75,6 +75,12 @@ List<(String, String)> coverCandidates({
   return out;
 }
 
+/// Physical-pixel decode width for a thumbnail box [logicalWidth] wide —
+/// `Image.file`'s cacheWidth, so a 92×128 cover doesn't decode (and hold a
+/// slot in the shared 500 MiB image cache) at full source resolution.
+int thumbDecodeWidth(BuildContext context, double logicalWidth) =>
+    (logicalWidth * MediaQuery.devicePixelRatioOf(context)).round();
+
 /// Cover image fetched through the pipeline (Plan/03 single write path):
 /// first view downloads + WebP-compresses into the blob store, later views
 /// hit dedup. Placeholder while loading / on failure.
@@ -164,6 +170,7 @@ class _CoverThumbState extends ConsumerState<CoverThumb> {
           width: widget.width,
           height: widget.height,
           fit: BoxFit.cover,
+          cacheWidth: thumbDecodeWidth(context, widget.width),
           errorBuilder: (_, _, _) => _placeholder(context),
         );
       },

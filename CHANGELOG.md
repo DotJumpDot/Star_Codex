@@ -2,6 +2,16 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Polish: cold-start perf + UX batch (unreleased). Lazy
+  tabs (only the visible feed fires at launch instead of all 20 sites),
+  dark Android launch screen + Android 12 splash, parallel startup,
+  thumbnail decode caps, theme caching, deferred background work,
+  title-merge caching, pull-to-refresh on Browse/Library/History/
+  Offline, static skeletons, icon empty states, haptics, search-history
+  delete/clear, chapter picker opens on the current chapter, reading
+  position saved on picker jumps, paged-reader Retry fix, Offline
+  delete-all confirm + tab-index fix, "Start reading" label, drawer
+  logo. 387 tests green, analyze clean. See PLAN_NOTES 2026-11-30 (2).
 - 2026-11-30 — Release: v1.7.3 — version 1.7.3+30. One feature over
   v1.7.2: the fullscreen cover viewer — tap the detail page's title
   picture to open it fullscreen (pinch-zoom, double-tap zoom, tap to

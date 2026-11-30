@@ -9,7 +9,7 @@ import '../../core/settings_provider.dart';
 import '../../core/utils/thai.dart';
 import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/series_repo.dart';
-import '../browse/cover_thumb.dart';
+import '../browse/cover_thumb.dart' show CoverThumb, thumbDecodeWidth;
 import '../browse/source_palette.dart';
 import '../reader/reader_router.dart';
 import 'cover_viewer.dart';
@@ -61,6 +61,7 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
               width: 96,
               height: 136,
               fit: BoxFit.cover,
+              cacheWidth: thumbDecodeWidth(context, 96),
               errorBuilder: (_, _, _) => _fallback(context, ref),
             ),
           );
@@ -246,6 +247,9 @@ class DetailActionRow extends ConsumerWidget {
       detailControllerProvider(controllerKey).notifier,
     );
     final target = continueTarget(vm);
+    // A series the user never opened has no last-read chapter — calling the
+    // primary action "Continue" would be a lie, so it starts instead.
+    final neverRead = vm.lastReadChapterId == null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -259,11 +263,17 @@ class DetailActionRow extends ConsumerWidget {
               ),
               icon: const Icon(Icons.play_arrow, size: 18),
               label: Text(
-                target == null
-                    ? t(context, 'detail.continue_reading')
-                    : tFmt(context, 'detail.continue_with', {
-                        'n': formatChapterNumber(target.chapter.number),
-                      }),
+                neverRead
+                    ? (target == null
+                          ? t(context, 'detail.start_reading')
+                          : tFmt(context, 'detail.start_reading_with', {
+                              'n': formatChapterNumber(target.chapter.number),
+                            }))
+                    : (target == null
+                          ? t(context, 'detail.continue_reading')
+                          : tFmt(context, 'detail.continue_with', {
+                              'n': formatChapterNumber(target.chapter.number),
+                            })),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

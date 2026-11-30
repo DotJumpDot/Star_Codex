@@ -113,7 +113,11 @@ class LibraryController extends StateNotifier<LibraryState> {
   final Ref ref;
 
   Future<void> load() async {
-    state = state.copyWith(loading: true);
+    // Reloads after add/remove keep the current list on screen; only a
+    // first load (or an empty library) shows the skeleton.
+    if (state.cards.isEmpty && !state.loading) {
+      state = state.copyWith(loading: true);
+    }
     try {
       final repo = ref.read(libraryRepoProvider);
       final dao = ref.read(libraryDaoProvider);

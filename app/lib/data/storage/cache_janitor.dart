@@ -7,8 +7,8 @@ import '../dao/settings_dao.dart';
 import 'blob_store.dart';
 
 /// LRU eviction + integrity + pins + quota (Plan/03).
-/// Runs: 10 s after app start, after every 50 blob writes, and from
-/// Settings "clear cache now".
+/// Runs: 30 s after app start (main() — off the first feed's way), after
+/// every 50 blob writes, and from Settings "clear cache now".
 class CacheJanitor {
   CacheJanitor({
     required this.db,

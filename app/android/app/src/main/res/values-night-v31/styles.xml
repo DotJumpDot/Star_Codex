@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ (system splash screen API), dark system mode. The
+         night qualifier outranks the version qualifier, so this folder —
+         not values-v31 — is what a dark-mode device on API 31+ reads. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/star_launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/star_launch_background</item>
+    </style>
+</resources>

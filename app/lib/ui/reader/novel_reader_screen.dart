@@ -203,12 +203,12 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
     if (!_autoNext) return;
     if (_endVisible && overscroll > 0) {
       _ensureNext();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     if (_scroll.hasClients && _scroll.offset <= 0 && overscroll < 0) {
       _ensurePrev();
-      setState(() => _pull.add(overscroll));
+      pullWithFeedback(_pull, overscroll, setState);
       return;
     }
     if (_pull.dragging &&
@@ -572,8 +572,12 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
       ref,
       vm: vm,
       current: current,
-      onPick: (chapter, sourceId) {
-        Navigator.of(context).pushReplacement(
+      onPick: (chapter, sourceId) async {
+        // Same rule as _goNext/_goPrev: land the progress write before the
+        // swap (the picker used to jump without saving the percent read).
+        await _saveProgress(_percent, completed: _percent >= 97);
+        if (!mounted) return;
+        await Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => NovelReaderScreen(
               chapter: chapter,
