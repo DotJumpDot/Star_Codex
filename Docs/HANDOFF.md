@@ -16,7 +16,8 @@
   requested ~20 sites at once), dark Android launch screen + Android 12
   splash, parallel `main()` startup, theme caching, thumbnail decode
   caps, deferred janitor/updates work, title-merge caching, pull-to-
-  refresh on Browse/Library/History/Offline, static skeletons, icon
+  refresh on Library/History/Offline (Browse keeps its header refresh
+  button — its pull was removed on user request), static skeletons, icon
   empty states, haptics, search-history delete/clear, chapter picker
   opens on the current chapter, reading position saved on picker jumps,
   paged-reader Retry fix, Offline tab-index fix + delete-all confirm,

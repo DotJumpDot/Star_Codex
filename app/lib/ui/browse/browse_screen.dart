@@ -186,15 +186,13 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                       onPressed: () => controller.retry(),
                     ),
                   )
-                // Pull-to-refresh re-runs whatever is showing (the toolbar
-                // refresh button does the same) — AlwaysScrollable keeps
-                // the gesture alive on a feed shorter than the screen.
-                : RefreshIndicator(
-                    onRefresh: () => controller.retry(),
-                    child: ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: visible.length,
-                      itemBuilder: (context, i) {
+                // No pull-to-refresh on Browse (user request 2026-11-30):
+                // the toolbar refresh button already re-runs whatever is
+                // showing, and the pull gesture kept firing by accident
+                // while scrolling. Library/History/Offline keep theirs.
+                : ListView.builder(
+                    itemCount: visible.length,
+                    itemBuilder: (context, i) {
                       final isLast = i == visible.length - 1;
                       if (isLast && !state.endReached && !state.loadingMore) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -236,7 +234,6 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                         ],
                       );
                     },
-                    ),
                   ),
           ),
         ],

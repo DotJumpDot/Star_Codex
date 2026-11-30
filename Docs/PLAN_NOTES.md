@@ -2003,8 +2003,10 @@ Startup / perf invariants:
 UX invariants:
 
 - **Pull-to-refresh** (`RefreshIndicator` + `AlwaysScrollableScrollPhysics`)
-  on Browse (→ `retry()`), Library (→ `load()`), History and Offline
-  (→ `_reload`). There was none anywhere before.
+  on Library (→ `load()`), History and Offline (→ `_reload`). Browse had
+  it too and it was REMOVED on user request (2026-11-30): the header
+  refresh button already re-runs whatever is showing and the pull kept
+  firing by accident while scrolling. Do not re-add it to Browse.
 - **Static skeletons**: `ui/widgets/static_skeleton.dart`
   (`SkeletonList` / `SkeletonGrid` / `gridColumnsFor`). Library, History
   and Offline show them instead of a bare spinner; they are deliberately
