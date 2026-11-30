@@ -2156,4 +2156,5 @@ Seek while dragging is intentional — it previews pages live.
 
 Tests: manghaha lazy-tile parsing, `SlotListDelegate` extent + far jump +
 live height fix-up, `coverForSeries` miss → repair → warm hit → LRU
-eviction → repair again. 394 tests green, analyze clean.
+eviction → repair again. 394 tests green, analyze clean. **Shipped as
+v1.8.1** (versionCode 32, release commit 49ead6f).

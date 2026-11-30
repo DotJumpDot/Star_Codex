@@ -149,7 +149,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.8.0](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.8.0).
+See [what changed in v1.8.1](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.8.1).
 
 ## 🛠️ Tech stack
 
@@ -163,7 +163,7 @@ See [what changed in v1.8.0](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **391 tests**, `flutter analyze` clean
+- **394 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 
@@ -205,6 +205,13 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.8.1 (2026-12-01)** — a bug-fix release on top of v1.8.0. The 18+
+tab's Manghaha covers load their real artwork again (the site's lazy poster
+placeholder was being shown), History rows refetch a cover when its cached
+copy has been cleaned up instead of staying blank, and the reader's page
+slider can jump to any page — it used to clamp a few pages ahead and a far
+jump queued every page in between for download first.
 
 **v1.8.0 (2026-11-30)** — a speed-and-polish release. A cold start now
 loads only the feed you are looking at (before, every tab requested its

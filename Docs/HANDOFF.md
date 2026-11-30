@@ -1,6 +1,6 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-01 (post-v1.8.0 user bug fixes). Written
+> Last updated 2026-12-01 (v1.8.1 bug-fix release). Written
 > originally 2026-10-17 when the folder was renamed
 > `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
@@ -8,7 +8,7 @@
 
 - **The app is built, QA'd, and released.** All 11 plan phases completed
   (2026-10-17), four user-driven UX rounds + the Doujin (18+) page
-  landed (2026-10-18/19), and **v1.0.0 → v1.8.0 are live on GitHub
+  landed (2026-10-18/19), and **v1.0.0 → v1.8.1 are live on GitHub
   Releases** (release-signed `StarCodex-<version>.apk`).
 - **v1.8.0 (2026-11-30, tag v1.8.0): cold-start perf + UX polish.**
   Lazy tabs (a tab mounts on first visit and stays alive — at cold start
@@ -40,9 +40,9 @@
   Open perf items (audited, not done): runtime-fetched Sarabun font,
   `LibraryRepo.load` double chapter scan, downloads tick polling, novel
   reader non-builder paragraph Column.
-- **Post-v1.8.0 user bug fixes (2026-12-01, UNRELEASED on main).**
-  Three reports from the phone build, all fixed and unit-tested (394
-  tests, analyze clean; PLAN_NOTES 2026-12-01):
+- **v1.8.1 (2026-12-01, tag v1.8.1 on 49ead6f): post-v1.8.0 user bug
+  fixes.** Three reports from the phone build, all fixed and unit-tested
+  (394 tests, analyze clean; PLAN_NOTES 2026-12-01):
   (1) **18+ tab covers** — Manghaha lazy tiles put the grey "HIT-MANGA"
   dummy poster in `src` and the real cover in `data-src`; the adapter now
   prefers `data-src` for feed/search tiles AND the detail thumb.
@@ -56,8 +56,9 @@
   ListView extrapolated maxScrollExtent from the built children (~10
   pages); `SlotListDelegate` now reports the exact full-strip extent, and
   drawer seeks `jumpTo`/`jumpToPage` instead of animating (the animation
-  promoted every intermediate page to the fetch queue). Next step if
-  wanted: version bump + 1.8.1 release.
+  promoted every intermediate page to the fetch queue). Released as
+  **v1.8.1** (versionCode 32) the same day — this is the build on the
+  user's phone now; the on-device feel checks are theirs to do.
 - **v1.7.3 (c872967, rel 764ac17)**: fullscreen cover viewer — tap the
   detail hero's title picture → black fullscreen sheet (pinch 4×,
   double-tap 2.5× at the tap point, tap/✕ closes). Opens instantly from
