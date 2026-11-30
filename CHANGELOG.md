@@ -2,6 +2,12 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Emulator pass of the polish batch (API 36): launch, drawer,
+  lazy tabs, pull-to-refresh, empty states, search history, "Start
+  reading", chapter picker, prefetch slider all confirmed on screen. One
+  fix from it: the launch screen is pure black now — #121318 stepped to
+  black on OLED themes at the first frame. 387 tests green, analyze
+  clean.
 - 2026-11-30 — Post-polish review pass (big model): cache janitor
   integrity pass keeps files of blobs written while it runs (snapshot
   miss falls back to the DB lookup); search overlay's recent-search list

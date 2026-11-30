@@ -22,7 +22,18 @@
   paged-reader Retry fix, Offline tab-index fix + delete-all confirm,
   "Start reading" label, drawer logo. 387 tests green, analyze clean.
   Invariants + the reader features the user REJECTED: PLAN_NOTES
-  2026-11-30 (2). On-device/emulator pass still to do. Open perf items
+  2026-11-30 (2). **Emulator pass done 2026-11-30** (API 36, OLED Green
+  theme, debug build; screenshots collected by a worker, reviewed against
+  the pixels): no white launch frame, drawer logo, first-visit load of
+  every tab, Browse scroll state kept across tab switches, pull-to-refresh
+  spinner on Browse + History, icon empty states, recent-search remove +
+  clear, "เริ่มอ่าน ต.1", chapter picker opens on the current chapter,
+  prefetch slider minimum 3. It caught one thing: the navy launch color
+  stepped to black on OLED themes → launch color is now pure black.
+  Still hands-on (feel, not screenshot-able): haptic strength, tab-fade
+  feel, pull gesture; untested on device: Offline "delete all" confirm
+  (no downloads on the emulator), Mix/18+ lazy tabs (never opened there —
+  unit test only). Open perf items
   (audited, not done): runtime-fetched Sarabun font, `LibraryRepo.load`
   double chapter scan, downloads tick polling, novel reader non-builder
   paragraph Column.

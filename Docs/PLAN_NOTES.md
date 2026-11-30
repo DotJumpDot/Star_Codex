@@ -1955,16 +1955,19 @@ Startup / perf invariants:
   `disableAnimations`). NEVER wrap the IndexedStack in an
   AnimatedSwitcher / key it by index — that rebuilds every tab's subtree
   and throws away all tab state; only the opacity above it may animate.
-- **Android launch screen**: `@color/star_launch_background` (#121318 =
-  the default theme's background) is `windowBackground` in `values/` and
-  `values-night/`, and `windowSplashScreenBackground` in `values-v31/` +
-  `values-night-v31/` (Android 12+ shows the launcher icon on it). The
-  stock template's `drawable*/launch_background.xml` (hard-coded WHITE)
-  is deleted. A style in a versioned folder REPLACES the base style and
-  the night qualifier outranks the version qualifier — keep all four
-  folders in sync when touching the launch theme. A user on a LIGHT app
-  theme sees a dark→light first frame; the launch color follows the
-  default, not the persisted setting (native side cannot read it).
+- **Android launch screen**: `@color/star_launch_background` (pure
+  BLACK) is `windowBackground` in `values/` and `values-night/`, and
+  `windowSplashScreenBackground` in `values-v31/` + `values-night-v31/`
+  (Android 12+ shows the launcher icon on it). The stock template's
+  `drawable*/launch_background.xml` (hard-coded WHITE) is deleted. A style
+  in a versioned folder REPLACES the base style and the night qualifier
+  outranks the version qualifier — keep all four folders in sync when
+  touching the launch theme. Why black and not the default theme's
+  #121318: the first pass used #121318 and the emulator pass (OLED Green
+  theme) showed a navy→black step at the first Flutter frame — the native
+  side cannot read the persisted theme, so the color follows the OLED
+  family (near-invisible step from #121318, white flash gone for
+  everyone). A user on a LIGHT app theme sees a dark→light first frame.
 - **main() order**: i18n ∥ `openDb` ∥ library dir (record `.wait`), then
   settings + sources. Cache janitor's integrity pass moved 10 s → 30 s
   (it stats every blob). Updates check moved to 45 s and now goes through
