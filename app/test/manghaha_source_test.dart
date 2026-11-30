@@ -50,6 +50,18 @@ Future<void> main() async {
         expect(s.title, isNotEmpty);
       }
     });
+
+    // Regression (user report 2026-12-01: the 18+ tab showed grey
+    // "HIT-MANGA" posters for some titles): lazy tiles carry the theme's
+    // dummy poster in `src` and the REAL cover in `data-src`. Reading
+    // only `src` rendered the placeholder forever.
+    test('lazy tile: data-src real cover wins over the dummy poster', () {
+      final items = parseManghahaTiles(fixture('manghaha_feed.html'));
+      final plug = items.firstWhere((s) => s.title == 'I will Plug In');
+      expect(plug.coverUrl,
+          'https://manghaha.com/uploads/thumbnail/5bf32d2037f6aa302bbad3108a7c7b17.jpg');
+      expect(plug.coverUrl, isNot(contains('dummy_poster')));
+    });
   });
 
   group('parseManghahaDetail', () {

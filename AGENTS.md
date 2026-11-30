@@ -215,6 +215,12 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   `DateTime.now()` twice — same-millisecond collisions make assertions
   flaky. Whole doubles interpolate as `1.0`, not `1` (`'c$number'` →
   `c1.0`) — format them.
+- **SafeHttp does a real DNS preflight BEFORE the injected fake fetcher
+  runs** — a unit test building an `ImagePipeline`/`SafeHttp` with a fake
+  `fetcher` still fails on an unresolvable host (`DNS lookup failed:
+  Failed host lookup`). Use a real, resolvable host in test URLs
+  (`www.example.com`), never an invented subdomain (cover-repair test,
+  2026-12-01).
 - Warm full suite ≈ 11 s. If a run takes minutes, something is
   hanging — investigate, don't retry blindly.
 - Screencap PNGs render to the agent DOWNSCALED — pixel coords estimated

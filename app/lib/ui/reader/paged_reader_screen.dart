@@ -792,11 +792,12 @@ class _PagedReaderScreenState extends ConsumerState<PagedReaderScreen> {
       onSeek: (v) {
         final total = loaded.pages.length;
         final target = (v * (total - 1)).round();
-        _pageController?.animateToPage(
-          target,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
+        // JUMP, don't animate: a far slider seek used to animate through
+        // every intermediate page, and each page turn queued its own
+        // prefetch — jumping 1 → 40 fetched 1-39 first and the landing
+        // page had to wait (user report 2026-12-01). jumpToPage builds
+        // only the target page and fires one onPageChanged.
+        _pageController?.jumpToPage(target);
       },
       settings: ReaderSettingsBody(
         prefetchAhead: settings.getInt('reader_prefetch_ahead', 6),

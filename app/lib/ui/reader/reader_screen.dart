@@ -24,6 +24,7 @@ import 'reader_drawer.dart';
 import 'reader_progress.dart';
 import 'reader_router.dart';
 import 'reader_settings_body.dart';
+import 'slot_list.dart';
 
 /// Webtoon reader (doc 10) — vertical streaming, prefetch ahead, chrome
 /// toggle, continuous progress, drag-past-the-end "pull to continue" with
@@ -807,17 +808,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  Future<void> _jumpTo(int idx) async {
+  /// Drawer slider seek: JUMP, never animate. The old 250 ms animateTo
+  /// walked the viewport through every intermediate page, and each step
+  /// promoted that page to the front of the fetch queue — a page-1 →
+  /// page-40 jump queued pages 1-39 ahead of the target (the same ordering
+  /// report the priority queue fixed for flings). A jump emits one scroll
+  /// update, so only the landing page is prioritized.
+  void _seekTo(int idx) {
+    if (!_scroll.hasClients) return;
     final offsets = slotOffsets(_heights);
-    final target = (idx < offsets.length ? offsets[idx] : 0.0).clamp(
-      0.0,
-      _scroll.position.maxScrollExtent,
-    );
-    await _scroll.animateTo(
-      target,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    if (offsets.isEmpty) return;
+    final target = offsets[idx.clamp(0, offsets.length - 1)];
+    _scroll.jumpTo(target.clamp(0.0, _scroll.position.maxScrollExtent));
   }
 
   @override
@@ -951,7 +953,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           }
                           return false;
                         },
-                        child: ListView.builder(
+                        child: ListView.custom(
                           controller: _scroll,
                           // Frozen while a pinch or an active view zoom holds —
                           // one finger then PANS the zoomed view instead.
@@ -962,23 +964,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           // well before entering the viewport, so first-read
                           // corrections shift content the user can't see yet.
                           scrollCacheExtent: ScrollCacheExtent.pixels(4500),
-                          itemCount: loaded.pages.length,
-                          itemBuilder: (context, i) => _cropBox(
-                            PageSlot(
-                              ref: loaded.pages[i],
-                              screenWidth: _slotWidth,
-                              resolve: () => _resolvePage(i),
-                              onDimensions: _onDimensions,
-                              // Session memo: a slot rebuilt on the way back up
-                              // renders its image on the FIRST frame — no spinner.
-                              initial: _pageFiles[i],
-                              observedAspect: _observedAspectCount >= 3
-                                  ? _observedAspectSum / _observedAspectCount
-                                  : null,
+                          // Knows the FULL strip height up front, so
+                          // maxScrollExtent is truthful and the drawer
+                          // slider can jump to any page (see SlotListDelegate).
+                          childrenDelegate: SlotListDelegate(
+                            heights: _heights,
+                            itemBuilder: (context, i) => _cropBox(
+                              PageSlot(
+                                ref: loaded.pages[i],
+                                screenWidth: _slotWidth,
+                                resolve: () => _resolvePage(i),
+                                onDimensions: _onDimensions,
+                                // Session memo: a slot rebuilt on the way back up
+                                // renders its image on the FIRST frame — no spinner.
+                                initial: _pageFiles[i],
+                                observedAspect: _observedAspectCount >= 3
+                                    ? _observedAspectSum / _observedAspectCount
+                                    : null,
+                              ),
+                              i < _heights.length
+                                  ? _heights[i]
+                                  : _screenWidth * 1.9,
                             ),
-                            i < _heights.length
-                                ? _heights[i]
-                                : _screenWidth * 1.9,
                           ),
                         ),
                       ),
@@ -1090,7 +1097,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       onChapters: () => _openChapterPicker(loaded),
       onSeek: (v) {
         final total = loaded.pages.length;
-        _jumpTo((v * (total - 1)).round());
+        _seekTo((v * (total - 1)).round());
       },
       settings: ReaderSettingsBody(
         prefetchAhead: settings.getInt('reader_prefetch_ahead', 6),

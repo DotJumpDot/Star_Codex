@@ -9,7 +9,7 @@ import '../../core/i18n/i18n.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
 import '../../core/utils/thai.dart';
-import '../../data/dao/blobs_dao.dart';
+import '../../data/storage/image_pipeline.dart';
 import '../../data/dao/library_dao.dart';
 import '../browse/cover_thumb.dart' show thumbDecodeWidth;
 import '../reader/reader_router.dart';
@@ -185,7 +185,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       for (final g in entryGroups!.entries) ...[
                         _DayHeader(label: g.key),
                         for (final e in g.value)
-                          _GroupedHistoryTile(entry: e, onChanged: _reload),
+                          _GroupedHistoryTile(
+                            key: ValueKey(e.latest.chapterId),
+                            entry: e,
+                            onChanged: _reload,
+                          ),
                       ],
                     ],
                   ),
@@ -198,7 +202,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       for (final g in rowGroups!.entries) ...[
                         _DayHeader(label: g.key),
                         for (final row in g.value)
-                          _HistoryTile(row: row, onChanged: _reload),
+                          _HistoryTile(
+                            key: ValueKey(row.chapterId),
+                            row: row,
+                            onChanged: _reload,
+                          ),
                       ],
                     ],
                   ),
@@ -288,7 +296,7 @@ class _DayHeader extends StatelessWidget {
 }
 
 class _HistoryTile extends ConsumerWidget {
-  const _HistoryTile({required this.row, this.onChanged});
+  const _HistoryTile({super.key, required this.row, this.onChanged});
 
   final HistoryRow row;
 
@@ -367,7 +375,7 @@ class _HistoryTile extends ConsumerWidget {
 /// time. Tap reopens the LAST-read chapter; long-press wipes the series'
 /// whole history.
 class _GroupedHistoryTile extends ConsumerWidget {
-  const _GroupedHistoryTile({required this.entry, this.onChanged});
+  const _GroupedHistoryTile({super.key, required this.entry, this.onChanged});
 
   final HistorySeriesEntry entry;
   final VoidCallback? onChanged;
@@ -447,8 +455,10 @@ class _GroupedHistoryTile extends ConsumerWidget {
   }
 }
 
-/// 48×68 cover from the blob store; missing/evicted → placeholder. The
-/// timeline never refetches covers over the network (cache-only).
+/// 48×68 cover from the blob store. A miss is REPAIRED from the series'
+/// stored source links (see SeriesRepo.coverForSeries) — the timeline
+/// used to render cache-only, so an LRU-evicted cover stayed a
+/// placeholder forever (user report 2026-12-01).
 class _HistoryCover extends ConsumerStatefulWidget {
   const _HistoryCover({required this.row});
 
@@ -459,24 +469,23 @@ class _HistoryCover extends ConsumerStatefulWidget {
 }
 
 class _HistoryCoverState extends ConsumerState<_HistoryCover> {
-  Future<BlobRow?>? _future;
+  Future<PageResult?>? _future;
 
-  /// The hash [_future] was resolved for. Without this check, a recycled
+  /// The series [_future] was resolved for. Without this check, a recycled
   /// list element kept the PREVIOUS row's cover future and the new row
   /// rendered manga A's art under manga B's title (user report
   /// 2026-10-24) — same guard as _CardCoverState in library_card.dart.
-  String? _futureHash;
+  int? _futureSeries;
 
   @override
   Widget build(BuildContext context) {
-    final hash = widget.row.coverHash;
-    if (hash == null) return _placeholder(context);
-    if (_future == null || _futureHash != hash) {
-      _futureHash = hash;
-      _future = ref.read(blobStoreProvider).blobRow(hash);
+    final seriesId = widget.row.seriesId;
+    if (_future == null || _futureSeries != seriesId) {
+      _futureSeries = seriesId;
+      _future = ref.read(seriesRepoProvider).coverForSeries(seriesId);
     }
     final dir = ref.watch(libraryDirProvider);
-    return FutureBuilder<BlobRow?>(
+    return FutureBuilder<PageResult?>(
       future: _future,
       builder: (context, snap) {
         final path = snap.data?.path;

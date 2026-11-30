@@ -1,8 +1,15 @@
+import 'dart:io' as io;
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
+import 'package:star_codex/core/net/rate_limiter.dart';
+import 'package:star_codex/core/net/safe_http.dart';
 import 'package:star_codex/core/utils/title_match.dart';
 import 'package:star_codex/core/utils/title_norm.dart';
+import 'package:star_codex/data/dao/blobs_dao.dart';
 import 'package:star_codex/data/dao/chapters_dao.dart';
 import 'package:star_codex/data/dao/library_dao.dart';
 import 'package:star_codex/data/dao/series_dao.dart';
@@ -10,6 +17,8 @@ import 'package:star_codex/data/dao/settings_dao.dart';
 import 'package:star_codex/data/dao/tags_dao.dart';
 import 'package:star_codex/data/repo/series_repo.dart';
 import 'package:star_codex/data/sources/source_api.dart';
+import 'package:star_codex/data/storage/blob_store.dart';
+import 'package:star_codex/data/storage/image_pipeline.dart';
 
 import 'fake_source.dart';
 import 'helpers.dart';
@@ -352,6 +361,95 @@ void main() {
           pickOriginalTitle('nano machine',
               const ['นาโน แมชชีน', 'Nano Machine 2', 'NANO MACHINE 3']),
           'Nano Machine 2');
+    });
+  });
+
+  group('SeriesRepo.coverForSeries (History cover repair)', () {
+    Uint8List fakePng(int size) {
+      final b = Uint8List(size);
+      for (var i = 0; i < size; i++) {
+        b[i] = (i * 7) & 0xFF;
+      }
+      b[0] = 0x89;
+      b[1] = 0x50;
+      b[2] = 0x4E;
+      b[3] = 0x47;
+      return b;
+    }
+
+    Response<List<int>> ok(Uri uri, List<int> data) => Response<List<int>>(
+          requestOptions: RequestOptions(path: uri.toString()),
+          statusCode: 200,
+          data: data,
+        );
+
+    test('cache miss refetches the link cover and heals the series row',
+        () async {
+      final a = FakeSource('slow-manga');
+      final seriesId = await seedSeries(a, _detailA);
+      await db.update(
+        'series_sources',
+        {'cover_url': 'https://www.example.com/nano-214x300.jpg'},
+        where: 'series_id = ?',
+        whereArgs: [seriesId],
+      );
+
+      final dir = await io.Directory.systemTemp.createTemp('sc_cover_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final blobs = BlobStore(rootDir: dir, blobsDao: BlobsDao(db));
+      await blobs.ensureDir();
+      final payload = fakePng(1000);
+      var fetches = 0;
+      final pipeline = ImagePipeline(
+        http: SafeHttp(
+          rateLimiter: RateLimiter(seed: 1),
+          fetcher: (uri, options) async {
+            fetches++;
+            return ok(uri, payload);
+          },
+        ),
+        blobs: blobs,
+        compressor: (bytes, {originalW, originalH, maxWidth}) async => bytes,
+      );
+      final repo = SeriesRepo(
+        sources: [a],
+        seriesDao: seriesDao,
+        chaptersDao: chaptersDao,
+        tagsDao: tagsDao,
+        libraryDao: libraryDao,
+        downloadsDao: downloadsDao,
+        settingsDao: settingsDao,
+        pipeline: pipeline,
+      );
+
+      // cover_hash was never written (the create path stores it only when
+      // its download succeeds — a failed fetch left a permanent blank).
+      final links = await seriesDao.sourcesOf(seriesId);
+      expect(links.single.coverUrl,
+          'https://www.example.com/nano-214x300.jpg');
+      const probeUrl = 'https://www.example.com/nano-214x300.jpg';
+      final probe = await pipeline.fetchAndStoreIndexed(
+        probeUrl,
+        referer: 'https://example.com/slow-manga/',
+      );
+      expect(probe.hash, isNotEmpty);
+      expect(fetches, 1);
+      final cover = await repo.coverForSeries(seriesId);
+      expect(cover, isNotNull);
+      expect(await io.File(blobs.absolutePath(cover!.path)).exists(), isTrue);
+      expect((await seriesDao.byId(seriesId))!.coverHash, cover.hash);
+
+      // Warm call answers from the blob store — no second download.
+      final again = await repo.coverForSeries(seriesId);
+      expect(again!.hash, cover.hash);
+      expect(fetches, 1);
+
+      // LRU eviction → the next call repairs from the stored link again.
+      await blobs.delete(cover.hash);
+      final repaired = await repo.coverForSeries(seriesId);
+      expect(repaired!.hash, cover.hash,
+          reason: 'same source bytes dedup to the same hash');
+      expect(fetches, 2);
     });
   });
 }

@@ -7,6 +7,7 @@ import '../dao/settings_dao.dart';
 import '../dao/tags_dao.dart';
 import '../sources/source_api.dart';
 import '../sources/source_registry.dart' show mixSourceIds;
+import '../storage/cover_urls.dart';
 import 'browse_merge.dart';
 import '../storage/image_pipeline.dart';
 
@@ -237,6 +238,83 @@ class SeriesRepo {
   Source? sourceById(String id) {
     for (final s in sources) {
       if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// In-flight cover repairs, keyed by series. Each entry is removed as
+  /// soon as it settles: a hit re-checks the (cheap) blob store next time,
+  /// and a miss may retry once the network is back.
+  final _coverRepairs = <int, Future<PageResult?>>{};
+
+  /// Cover for CACHE-ONLY UI (the History timeline): the stored blob when
+  /// it still exists, otherwise REPAIRED from the series' stored source
+  /// links. History used to read the blob store alone, so a cover evicted
+  /// by the LRU — or one whose download failed when the series row was
+  /// first created (that path never retries) — showed a placeholder
+  /// forever (user report 2026-12-01: some History rows had no picture).
+  /// Never throws; null keeps the placeholder.
+  Future<PageResult?> coverForSeries(int seriesId) {
+    final pending = _coverRepairs[seriesId];
+    if (pending != null) return pending;
+    late final Future<PageResult?> repair;
+    repair = _repairCover(seriesId).whenComplete(() {
+      if (identical(_coverRepairs[seriesId], repair)) {
+        _coverRepairs.remove(seriesId);
+      }
+    });
+    _coverRepairs[seriesId] = repair;
+    return repair;
+  }
+
+  Future<PageResult?> _repairCover(int seriesId) async {
+    final pipe = pipeline;
+    if (pipe == null) return null;
+    final series = await seriesDao.byId(seriesId);
+    if (series == null) return null;
+
+    final hash = series.coverHash;
+    if (hash != null && await pipe.blobs.exists(hash)) {
+      final row = await pipe.blobs.blobRow(hash);
+      if (row != null) {
+        return PageResult(
+          hash: hash,
+          path: row.path,
+          storedBytes: row.bytes,
+          fromCache: true,
+        );
+      }
+    }
+
+    // Cache miss: refetch from the first link that carries a cover URL
+    // (the same candidate walk the grid thumbs use — thumbnail, then its
+    // un-suffixed WP original).
+    for (final link in await seriesDao.sourcesOf(seriesId)) {
+      final url = link.coverUrl;
+      if (url == null || url.isEmpty) continue;
+      final referer = sourceById(link.sourceId)?.referer;
+      for (final (candidate, ref) in coverCandidates(
+        url: url,
+        referer: referer ?? '',
+      )) {
+        try {
+          final result = await pipe.fetchAndStoreIndexed(
+            candidate,
+            referer: ref.isEmpty ? null : ref,
+          );
+          // Heal the series row too, so the next visit (and the detail
+          // hero) answers from the cache again.
+          if (series.coverHash != result.hash) {
+            final fresh = await seriesDao.byId(seriesId);
+            if (fresh != null) {
+              await seriesDao.update(fresh.copyWith(coverHash: result.hash));
+            }
+          }
+          return result;
+        } catch (_) {
+          // Cover is optional — try the next candidate / link.
+        }
+      }
     }
     return null;
   }

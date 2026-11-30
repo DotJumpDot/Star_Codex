@@ -2,6 +2,22 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-01 — Fix: three user-reported bugs from v1.8.0. (1) Manghaha
+  (18+ tab) lazy tiles carried the theme's grey "HIT-MANGA" dummy poster in
+  `src` and the real cover in `data-src`; the parser read only `src`, so
+  feed/search covers stayed placeholders — both tile and detail parsing now
+  prefer `data-src`. (2) History covers were cache-only: a cover blob
+  evicted by the LRU, or whose download failed when the series row was
+  created, showed a placeholder forever — the timeline now repairs the
+  cover from the series' stored source links and heals `series.cover_hash`
+  (shared `coverCandidates` moved to the data layer). (3) The reader
+  drawer's page slider could not jump far (page 6 → ~10 max): the webtoon
+  strip's `ListView` estimated maxScrollExtent from the built children
+  only, so far jumps clamped; a `SlotListDelegate` now reports the exact
+  full-strip extent, and drawer seeks JUMP instead of animating (the
+  250 ms animation promoted every intermediate page to the fetch queue —
+  a page-1 → 40 seek queued 1-39 first; paged reader uses `jumpToPage`).
+  394 tests green, analyze clean.
 - 2026-11-30 — Release: v1.8.0 — version 1.8.0+31. Polish release on top
   of v1.7.3: lazy tabs (a cold start loads only the visible feed — was
   ~20 sites at once), pure-black launch screen + Android 12 splash,

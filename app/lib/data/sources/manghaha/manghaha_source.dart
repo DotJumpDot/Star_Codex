@@ -134,7 +134,7 @@ List<SourceSeries> parseManghahaTiles(String body) {
     out.add(SourceSeries(
       url: href,
       title: title,
-      coverUrl: _abs(href, img?.attributes['src']),
+      coverUrl: _coverOf(img, href),
       chapterCountHint:
           parseChapterNumber(chapterA?.text.trim() ?? '')?.toInt(),
       lastUpdatedMs: stamp,
@@ -209,9 +209,22 @@ SourceSeriesDetail parseManghahaDetail(String body, String sourceUrl) {
         if (a.text.trim().isNotEmpty) a.text.trim(),
     ],
     status: status,
-    coverUrl: _abs(sourceUrl, doc.querySelector('img.manga-thumb')?.attributes['src']),
+    coverUrl: _coverOf(doc.querySelector('img.manga-thumb'), sourceUrl),
     chapters: chapters,
   );
+}
+
+/// Cover URL of a tile/detail image. The theme lazy-loads off-screen
+/// covers: `src` then holds the "HIT-MANGA" dummy poster and the real
+/// URL rides in `data-src` (user report 2026-12-01: the 18+ tab showed
+/// grey placeholder posters; the captured feed fixture's lazy tiles
+/// carry the same markup). Prefer a non-empty `data-src`, fall back to
+/// `src` for eagerly loaded images.
+String? _coverOf(html_dom.Element? img, String base) {
+  if (img == null) return null;
+  final lazy = img.attributes['data-src']?.trim() ?? '';
+  final url = lazy.isNotEmpty ? lazy : (img.attributes['src'] ?? '');
+  return _abs(base, url);
 }
 
 @visibleForTesting

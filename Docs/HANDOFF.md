@@ -1,6 +1,6 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-11-30 (v1.8.0 release). Written
+> Last updated 2026-12-01 (post-v1.8.0 user bug fixes). Written
 > originally 2026-10-17 when the folder was renamed
 > `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
@@ -40,6 +40,24 @@
   Open perf items (audited, not done): runtime-fetched Sarabun font,
   `LibraryRepo.load` double chapter scan, downloads tick polling, novel
   reader non-builder paragraph Column.
+- **Post-v1.8.0 user bug fixes (2026-12-01, UNRELEASED on main).**
+  Three reports from the phone build, all fixed and unit-tested (394
+  tests, analyze clean; PLAN_NOTES 2026-12-01):
+  (1) **18+ tab covers** — Manghaha lazy tiles put the grey "HIT-MANGA"
+  dummy poster in `src` and the real cover in `data-src`; the adapter now
+  prefers `data-src` for feed/search tiles AND the detail thumb.
+  (2) **History covers** — the timeline was cache-only, so an
+  LRU-evicted cover (or one whose download failed at series creation,
+  which never retried) stayed a placeholder; `SeriesRepo.coverForSeries`
+  now repairs it from `series_sources.cover_url` and heals
+  `series.cover_hash`. Shared `coverCandidates` lives in
+  `data/storage/cover_urls.dart` (re-exported by cover_thumb.dart).
+  (3) **Reader drawer slider couldn't jump far** — the webtoon strip's
+  ListView extrapolated maxScrollExtent from the built children (~10
+  pages); `SlotListDelegate` now reports the exact full-strip extent, and
+  drawer seeks `jumpTo`/`jumpToPage` instead of animating (the animation
+  promoted every intermediate page to the fetch queue). Next step if
+  wanted: version bump + 1.8.1 release.
 - **v1.7.3 (c872967, rel 764ac17)**: fullscreen cover viewer — tap the
   detail hero's title picture → black fullscreen sheet (pinch 4×,
   double-tap 2.5× at the tap point, tap/✕ closes). Opens instantly from

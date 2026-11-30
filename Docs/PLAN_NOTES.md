@@ -2099,3 +2099,61 @@ completing a wave — a released waiter starts in a MICROTASK, so
 checking the gate list before it runs exits the loop early and leaves a
 future forever pending (hung the first version of the new test; now in
 AGENTS.md too).
+
+## 2026-12-01 — Post-1.8.0 user bug reports (covers + drawer seek)
+
+Three reports from the released v1.8.0 on the user's phone.
+
+**1. 18+ tab (Manghaha) covers showed grey "HIT-MANGA" posters.** Not a
+network failure: the "obito" theme lazy-loads off-screen tiles with the
+dummy poster in `src` and the REAL cover in `data-src`
+(`dummy_poster_hit-manga.webp` is the exact file in the screenshot).
+`parseManghahaTiles`/`parseManghahaDetail` read only `src`. Both now use
+`_coverOf` (non-empty `data-src` first, then `src`). Fixture-backed test:
+the `I will Plug In`/`Mind Control` lazy tiles must yield their
+`uploads/thumbnail/*.jpg`, never the dummy. When adding a source whose
+theme lazy-loads, read `data-src` first — Madara/bully/miku/hentaithai
+already do.
+
+**2. History rows with no cover (e.g. nano-manga "Ode of the Brave").**
+The timeline was deliberately cache-only (`blobRow(cover_hash)`), so it
+could only ever show a cover that was both stored AND survived the LRU.
+Two ways to lose it permanently: (a) the blob (unpinned — only done
+downloads are pinned by `recomputePins`) was evicted; (b) the cover
+download failed when the series row was created — `upsertFromDetail`
+stores `cover_hash` only on the create/`byNorm` paths and never retries
+for an existing `(source,url)` link. `SeriesRepo.coverForSeries(seriesId)`
+now serves the blob when present and otherwise refetches from
+`series_sources.cover_url` (the same candidate walk as the grid thumbs)
+and heals `series.cover_hash`. Never throws; null keeps the placeholder.
+Invariant: cache-only image paths must have a repair path, or an evicted
+blob is a permanent blank.
+
+`coverCandidates`/the WP size-suffix walk moved from
+`ui/browse/cover_thumb.dart` to `data/storage/cover_urls.dart` so the
+data layer can share it (cover_thumb re-exports it; existing imports and
+tests keep working). History tiles are now KEYED by chapterId so a
+filter keystroke doesn't recycle a tile's cover future across rows.
+
+**3. Reader drawer slider could not jump far** ("on page 6 I can scroll
+up to around 10, jumping to 30-40 lands back at 10"). Root cause:
+`RenderSliverList` estimates `maxScrollExtent` from the children built so
+far (viewport + cacheExtent), so the webtoon strip's `ListView.builder`
+reported an extent worth ~10 pages and `_jumpTo` clamped there. The
+webtoon reader now uses `ListView.custom` with `SlotListDelegate`
+(`ui/reader/slot_list.dart`), whose `estimateMaxScrollOffset` returns the
+sum of the reader's `_heights` — exact, because every slot has a reserve
+(estimate until dims resolve). Do NOT switch back to a plain
+`ListView.builder`: the extent must stay truthful for the slider.
+
+Drawer seeks also had a fetch-ordering bug: `_jumpTo` used a 250 ms
+`animateTo`, and every intermediate page change called
+`prioritizeVisible`/`_prefetchFrom` — so a page-1 → page-40 seek queued
+pages 1-39 ahead of the target (the same class of bug as the earlier FIFO
+report). Webtoon seeks now `jumpTo` (one update = only the landing page
+is promoted); the paged reader uses `jumpToPage` for the same reason.
+Seek while dragging is intentional — it previews pages live.
+
+Tests: manghaha lazy-tile parsing, `SlotListDelegate` extent + far jump +
+live height fix-up, `coverForSeries` miss → repair → warm hit → LRU
+eviction → repair again. 394 tests green, analyze clean.
