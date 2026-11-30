@@ -1,6 +1,6 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-11-30 (v1.7.3 release). Written
+> Last updated 2026-11-30 (v1.8.0 release). Written
 > originally 2026-10-17 when the folder was renamed
 > `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
@@ -8,36 +8,38 @@
 
 - **The app is built, QA'd, and released.** All 11 plan phases completed
   (2026-10-17), four user-driven UX rounds + the Doujin (18+) page
-  landed (2026-10-18/19), and **v1.0.0 → v1.7.3 are live on GitHub
+  landed (2026-10-18/19), and **v1.0.0 → v1.8.0 are live on GitHub
   Releases** (release-signed `StarCodex-<version>.apk`).
-- **UNRELEASED (2026-11-30, after v1.7.3): cold-start perf + UX polish
-  batch.** Lazy tabs (a tab mounts on first visit and stays alive — at
-  cold start only the main feed fires; before, all three Browse pages
-  requested ~20 sites at once), dark Android launch screen + Android 12
-  splash, parallel `main()` startup, theme caching, thumbnail decode
-  caps, deferred janitor/updates work, title-merge caching, pull-to-
-  refresh on Library/History/Offline (Browse keeps its header refresh
-  button — its pull was removed on user request), static skeletons, icon
-  empty states, haptics, search-history delete/clear, chapter picker
-  opens on the current chapter, reading position saved on picker jumps,
-  paged-reader Retry fix, Offline tab-index fix + delete-all confirm,
-  "Start reading" label, drawer logo. 387 tests green, analyze clean.
-  Invariants + the reader features the user REJECTED: PLAN_NOTES
-  2026-11-30 (2). **Emulator pass done 2026-11-30** (API 36, OLED Green
-  theme, debug build; screenshots collected by a worker, reviewed against
-  the pixels): no white launch frame, drawer logo, first-visit load of
-  every tab, Browse scroll state kept across tab switches, pull-to-refresh
-  spinner on Browse + History, icon empty states, recent-search remove +
-  clear, "เริ่มอ่าน ต.1", chapter picker opens on the current chapter,
-  prefetch slider minimum 3. It caught one thing: the navy launch color
-  stepped to black on OLED themes → launch color is now pure black.
-  Still hands-on (feel, not screenshot-able): haptic strength, tab-fade
-  feel, pull gesture; untested on device: Offline "delete all" confirm
-  (no downloads on the emulator), Mix/18+ lazy tabs (never opened there —
-  unit test only). Open perf items
-  (audited, not done): runtime-fetched Sarabun font, `LibraryRepo.load`
-  double chapter scan, downloads tick polling, novel reader non-builder
-  paragraph Column.
+- **v1.8.0 (2026-11-30, tag v1.8.0): cold-start perf + UX polish.**
+  Lazy tabs (a tab mounts on first visit and stays alive — at cold start
+  only the main feed fires; before, all three Browse pages requested ~20
+  sites at once), pure-black Android launch screen + Android 12 splash,
+  parallel `main()` startup, theme caching, thumbnail decode caps,
+  deferred janitor/updates work, title-merge caching, **reader
+  page-fetch PRIORITY** (the page on screen jumps the shared fetch queue
+  — a fast scroll from page 1 to 40 no longer loads pages 1-39 first;
+  PLAN_NOTES 2026-11-30 (3)), pull-to-refresh on Library/History/Offline
+  (Browse keeps its header refresh button; its pull was removed on user
+  request), static skeletons, icon empty states, haptics, search-history
+  remove/clear, chapter picker opens on the current chapter, reading
+  position saved on picker jumps, paged-reader Retry fix, Offline
+  tab-index fix + delete-all confirm, "Start reading" label, drawer
+  logo. 391 tests green, analyze clean. Invariants + the reader features
+  the user REJECTED: PLAN_NOTES 2026-11-30 (2). **Emulator pass done**
+  (API 36, OLED Green theme, debug build; screenshots collected by a
+  worker, reviewed against the pixels): no white launch frame, drawer
+  logo, first-visit load of every tab, Browse scroll state kept across
+  tab switches, pull-to-refresh spinner (Browse at the time + History),
+  icon empty states, recent-search remove + clear, "เริ่มอ่าน ต.1",
+  chapter picker opens on the current chapter, prefetch slider minimum
+  3. It caught one thing: the navy launch color stepped to black on OLED
+  themes → launch color is now pure black. Still hands-on (feel, not
+  screenshot-able): haptic strength, tab-fade feel, pull gesture;
+  untested on device: Offline "delete all" confirm (no downloads on the
+  emulator), Mix/18+ lazy tabs (never opened there — unit test only).
+  Open perf items (audited, not done): runtime-fetched Sarabun font,
+  `LibraryRepo.load` double chapter scan, downloads tick polling, novel
+  reader non-builder paragraph Column.
 - **v1.7.3 (c872967, rel 764ac17)**: fullscreen cover viewer — tap the
   detail hero's title picture → black fullscreen sheet (pinch 4×,
   double-tap 2.5× at the tap point, tap/✕ closes). Opens instantly from

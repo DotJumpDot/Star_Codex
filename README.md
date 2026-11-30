@@ -149,7 +149,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.7.3](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.7.3).
+See [what changed in v1.8.0](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.8.0).
 
 ## 🛠️ Tech stack
 
@@ -163,7 +163,7 @@ See [what changed in v1.7.3](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **276 tests**, `flutter analyze` clean
+- **391 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 
@@ -205,6 +205,15 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.8.0 (2026-11-30)** — a speed-and-polish release. A cold start now
+loads only the feed you are looking at (before, every tab requested its
+sites at once), the launch screen is black so the app no longer flashes
+white on open, thumbnails decode at display size, and the reader's fetch
+queue serves the page you actually jumped to first — a fast scroll from
+page 1 to page 40 no longer loads pages 1-39 before it. Pull-to-refresh
+reaches Library/History/Offline, plus smaller usability fixes (empty
+states, search-history management, chapter picker, skeletons, haptics).
 
 **v1.7.3 (2026-11-30)** — tap the title picture on a series' page to
 open it fullscreen: pinch or double-tap to zoom, tap to close. It opens
