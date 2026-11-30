@@ -33,17 +33,18 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   final _focus = FocusNode();
   bool _animatingOut = false;
 
-  /// Recent queries, loaded once per open (null while closed — a cold
-  /// start must not spend a DB read on a sheet nobody opened yet) and
-  /// re-read after a delete/clear. Held in a field so a rebuild (every
-  /// keystroke) never re-queries.
-  Future<List<String>>? _history;
+  /// Recent queries: null until the first open (a cold start must not
+  /// spend a DB read on a sheet nobody opened yet), then the last LOADED
+  /// list. It stays on screen while a reload is in flight — a Future
+  /// swapped in on every open blanked the rows for the read's duration.
+  List<String>? _history;
 
   @override
   void initState() {
     super.initState();
+    // Re-read on every open: a submitted search is recorded elsewhere.
     ref.listenManual(searchOpenProvider, (prev, next) {
-      if (next && mounted) _reloadHistory();
+      if (next) _reloadHistory();
     });
   }
 
@@ -54,20 +55,93 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
     super.dispose();
   }
 
-  void _reloadHistory() {
-    setState(() {
-      _history = ref.read(searchHistoryDaoProvider).recent(limit: 10);
-    });
+  Future<void> _reloadHistory() async {
+    try {
+      final rows =
+          await ref.read(searchHistoryDaoProvider).recent(limit: 10);
+      if (mounted) setState(() => _history = rows);
+    } catch (_) {
+      // Recent searches are optional chrome — keep what is on screen.
+    }
   }
 
   Future<void> _removeQuery(String query) async {
     await ref.read(searchHistoryDaoProvider).delete(query);
-    if (mounted) _reloadHistory();
+    if (mounted) await _reloadHistory();
   }
 
   Future<void> _clearHistory() async {
     await ref.read(searchHistoryDaoProvider).clear();
-    if (mounted) _reloadHistory();
+    if (mounted) setState(() => _history = const []);
+  }
+
+  /// "Recent searches" header + rows while the field is empty and there is
+  /// anything to show (empty list while `_history` is null = never opened).
+  List<Widget> _historySection(BuildContext context) {
+    final history = _history;
+    if (history == null || history.isEmpty) return const [];
+    return [
+      Divider(height: 1, color: Theme.of(context).dividerColor),
+      Padding(
+        padding: const EdgeInsets.only(left: 16, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(
+                  t(context, 'browse.history'),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ),
+            // Clear every recent query (no confirm — low-stakes list).
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              onPressed: _clearHistory,
+              icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+              label: Text(
+                t(context, 'browse.history_clear'),
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+      for (final q in history)
+        InkWell(
+          onTap: () => _submit(q),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.history,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                // Remove this one query. The row's InkWell is a plain tap
+                // (no onDoubleTap ancestor), so the button keeps its tap.
+                IconButton(
+                  tooltip: t(context, 'browse.history_remove'),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => _removeQuery(q),
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+        ),
+      const SizedBox(height: 6),
+    ];
   }
 
   void _close() {
@@ -170,108 +244,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                           ],
                         ),
                         if (_text.text.isEmpty)
-                          FutureBuilder<List<String>>(
-                            future: _history,
-                            builder: (context, snap) {
-                              final history = snap.data ?? const [];
-                              if (history.isEmpty) {
-                                return const SizedBox.shrink();
-                              }
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Divider(
-                                    height: 1,
-                                    color: Theme.of(context).dividerColor,
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                        left: 16, right: 4),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Padding(
-                                            padding: const EdgeInsets.only(
-                                                top: 8, bottom: 4),
-                                            child: Text(
-                                              t(context, 'browse.history'),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelSmall,
-                                            ),
-                                          ),
-                                        ),
-                                        // Clear every recent query (no
-                                        // confirm — low-stakes list).
-                                        TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            padding: const EdgeInsets
-                                                .symmetric(horizontal: 8),
-                                          ),
-                                          onPressed: _clearHistory,
-                                          icon: const Icon(
-                                              Icons.delete_sweep_outlined,
-                                              size: 16),
-                                          label: Text(
-                                            t(context, 'browse.history_clear'),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelSmall,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  for (final q in history)
-                                    InkWell(
-                                      onTap: () => _submit(q),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 16,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              Icons.history,
-                                              size: 16,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .outline,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                q,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            // Remove this one query. The
-                                            // row's InkWell is a plain tap
-                                            // (no onDoubleTap ancestor), so
-                                            // the button keeps its tap.
-                                            IconButton(
-                                              tooltip: t(context,
-                                                  'browse.history_remove'),
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              icon: const Icon(Icons.close,
-                                                  size: 18),
-                                              onPressed: () =>
-                                                  _removeQuery(q),
-                                            ),
-                                            const SizedBox(width: 4),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  const SizedBox(height: 6),
-                                ],
-                              );
-                            },
-                          ),
+                          ..._historySection(context),
                       ],
                     ),
                   ),

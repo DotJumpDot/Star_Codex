@@ -1990,8 +1990,12 @@ Startup / perf invariants:
   (2 + s/l)/3 and Winkler adds ≤ 0.4·(1 − Jaro), so such a pair cannot
   reach the 0.88 band). The O(N²) pass used to re-normalize both titles
   with three regex passes per pair.
-- **Janitor integrity pass**: surviving hashes in a `Set` instead of one
-  DB query per file.
+- **Janitor integrity pass**: surviving hashes in a `Set`, so the
+  directory walk runs no DB query for known files. A snapshot MISS still
+  asks the DB (`known.contains(name) || byHash(name) != null`): a row
+  written while the pass runs — a page cached in the reader at that
+  moment — must keep its file exactly as the old per-file lookup kept it
+  (a Set-only check deleted it as an "orphan"; review pass).
 
 UX invariants:
 
@@ -2012,10 +2016,13 @@ UX invariants:
   every not-armed → armed transition, so a pull that springs back below
   the threshold re-arms and ticks again (intended).
 - **Search overlay history**: per-row ✕ (`SearchHistoryDao.delete`) and
-  clear-all. The recent-queries future lives in a field, re-read on every
-  open through `ref.listenManual(searchOpenProvider)` in initState
-  (auto-closed with the element) — never a DB read per rebuild, and none
-  while the sheet is closed.
+  clear-all. The LOADED list lives in a field (`_history`, null until the
+  first open) and is re-read on every open through
+  `ref.listenManual(searchOpenProvider)` in initState (auto-closed with
+  the element) — never a DB read per rebuild, and none while the sheet is
+  closed. State-held, not a `FutureBuilder` future: a future swapped in
+  on open has no data for a frame or two, which blanked the rows on every
+  open (review pass).
 - **Chapter picker** is a StatefulWidget owning its ScrollController:
   fixed row extent 52, opens scrolled so the CURRENT chapter is centered
   (clamped). Picker picks in the paged and novel readers save progress

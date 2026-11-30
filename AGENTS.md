@@ -171,9 +171,11 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   `tester.tap` prints no warning. Keep tappable buttons SIBLINGS of the
   double-tap detector (or drop onDoubleTap from the ancestor). Found in
   cover_viewer_test QA 2026-11-30.
-- **`pumpAndSettle` times out once real screens are mounted** (Library/
-  History/Offline show indeterminate spinners while ffi loads pend under
-  FakeAsync). Use the drain-loop pattern instead:
+- **`pumpAndSettle` times out once real screens are mounted** (an
+  indeterminate spinner while an ffi load pends under FakeAsync —
+  Library/History/Offline showed one before their static skeletons,
+  2026-11-30; any real screen can still keep an animation pending). Use
+  the drain-loop pattern instead:
   `for (...) { await tester.runAsync(() => Future.delayed(150ms)); await tester.pump(); }`.
   Exception: it is safe when a test mounts exactly ONE screen with no
   other tabs and its load already drained (library_widget_test does this

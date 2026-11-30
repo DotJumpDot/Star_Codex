@@ -110,10 +110,15 @@ class BlobStore {
         if (entity is! File) continue;
         final rel = p.relative(entity.path, from: _root.path);
         final name = p.basenameWithoutExtension(rel);
-        if (!known.contains(name)) {
-          await entity.delete();
-          filesDeleted++;
+        // Snapshot hit → no query. A miss asks the DB: a row written AFTER
+        // the snapshot (a page cached while this pass runs) must keep its
+        // file exactly as the old per-file lookup kept it; only orphans
+        // and such fresh rows pay the query.
+        if (known.contains(name) || await _dao.byHash(name) != null) {
+          continue;
         }
+        await entity.delete();
+        filesDeleted++;
       }
     }
     return (rowsDropped: rowsDropped, filesDeleted: filesDeleted);

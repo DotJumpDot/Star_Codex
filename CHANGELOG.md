@@ -2,6 +2,11 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Post-polish review pass (big model): cache janitor
+  integrity pass keeps files of blobs written while it runs (snapshot
+  miss falls back to the DB lookup); search overlay's recent-search list
+  no longer blanks for a frame on every open (state-held list). 387
+  tests green, analyze clean.
 - 2026-11-30 — Polish: cold-start perf + UX batch (unreleased). Lazy
   tabs (only the visible feed fires at launch instead of all 20 sites),
   dark Android launch screen + Android 12 splash, parallel startup,
