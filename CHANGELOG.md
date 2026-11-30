@@ -2,6 +2,13 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-01 — Release: v1.8.1 — version 1.8.1+32. Bug-fix release on top
+  of v1.8.0: Manghaha (18+ tab) covers now read the lazy `data-src` (no
+  more grey "HIT-MANGA" posters), History covers repair themselves from the
+  series' stored source links instead of staying blank after an LRU
+  eviction, and the reader drawer's page slider can jump to any page (exact
+  full-strip extent + instant seeks — no more clamping around page 10 or
+  queuing pages 1-39 ahead of a far jump). 394 tests green, analyze clean.
 - 2026-12-01 — Fix: three user-reported bugs from v1.8.0. (1) Manghaha
   (18+ tab) lazy tiles carried the theme's grey "HIT-MANGA" dummy poster in
   `src` and the real cover in `data-src`; the parser read only `src`, so
