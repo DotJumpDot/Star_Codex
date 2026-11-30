@@ -2,6 +2,17 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Release: v1.8.0 — version 1.8.0+31. Polish release on top
+  of v1.7.3: lazy tabs (a cold start loads only the visible feed — was
+  ~20 sites at once), pure-black launch screen + Android 12 splash,
+  thumbnail decode caps, theme caching, deferred background work,
+  title-merge caching, reader page-fetch priority (the page you land on
+  after a fast scroll loads first), pull-to-refresh on Library/History/
+  Offline, static skeletons, icon empty states, haptics, search-history
+  remove/clear, chapter picker opens on the current chapter, reading
+  position saved on picker jumps, paged-reader retry fix, Offline
+  tab-index fix + delete-all confirm, "Start reading" label, drawer
+  logo. 391 tests green, analyze clean.
 - 2026-11-30 — Fix: Browse pull-to-refresh removed (user request — the
   header refresh button already covers it and the pull fired by accident
   while scrolling). Library/History/Offline keep theirs. 391 tests green,

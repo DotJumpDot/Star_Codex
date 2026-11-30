@@ -452,7 +452,7 @@ class _SourceTileState extends ConsumerState<_SourceTile> {
 class AboutSection extends StatelessWidget {
   const AboutSection({super.key});
 
-  static const appVersion = '1.7.3';
+  static const appVersion = '1.8.0';
   static const githubUrl = 'https://github.com/DotJumpDot/Star_Codex';
 
   @override
