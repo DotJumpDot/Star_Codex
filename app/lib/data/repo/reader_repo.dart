@@ -69,29 +69,86 @@ class LoadedChapter {
 /// Max-N concurrent task pool (doc 10 §Prefetch: "serial worker queue,
 /// max 2 active image fetches"). Pure microtask logic — no timers, safe
 /// under FakeAsync.
+///
+/// Waiters carry a PRIORITY: a freed worker serves the highest-priority
+/// waiter first (first-queued wins ties), and [reprioritize] /
+/// [demoteWhere] reorder tasks that are already queued. Without this the
+/// pool is a strict FIFO — a fast scroll that flashes past 39 pages
+/// queues 39 fetches ahead of the one page the reader actually lands on
+/// (user report 2026-11-30: "jump from page 1 to page 40 takes very long
+/// … like it loads page 1-39 first").
 class TaskQueue {
   TaskQueue({required this.maxActive});
 
   final int maxActive;
-  final Queue<Completer<void>> _waiters = Queue();
+  final Queue<_Wait> _waiters = Queue();
+
+  /// Queued waiters by id (last one wins — a duplicate id only skews
+  /// reprioritize, never scheduling).
+  final Map<String, _Wait> _byId = {};
   int _active = 0;
 
-  Future<T> run<T>(Future<T> Function() task) async {
+  Future<T> run<T>(Future<T> Function() task,
+      {String? id, int priority = 0}) async {
     if (_active >= maxActive) {
-      final waiter = Completer<void>();
-      _waiters.add(waiter);
-      await waiter.future;
+      final w = _Wait(id, priority);
+      _waiters.addLast(w);
+      if (id != null) _byId[id] = w;
+      await w.completer.future;
     }
     _active++;
     try {
       return await task();
     } finally {
       _active--;
-      if (_waiters.isNotEmpty) {
-        _waiters.removeFirst().complete();
-      }
+      _releaseNext();
     }
   }
+
+  /// Raise a queued task's priority. False when it is already running,
+  /// finished, or unknown — the caller decides what to do instead (the
+  /// reader arms a sticky flag, see [ReaderRepo.prioritizeVisible]).
+  bool reprioritize(String id, int priority) {
+    final w = _byId[id];
+    if (w == null) return false;
+    w.priority = priority;
+    return true;
+  }
+
+  /// Lower every queued waiter whose id passes [test] down to
+  /// [priority]. Returns how many moved.
+  int demoteWhere(bool Function(String id) test, int priority) {
+    var moved = 0;
+    for (final w in _waiters) {
+      final id = w.id;
+      if (id != null && test(id) && w.priority > priority) {
+        w.priority = priority;
+        moved++;
+      }
+    }
+    return moved;
+  }
+
+  void _releaseNext() {
+    if (_waiters.isEmpty) return;
+    // Highest priority wins; strict > keeps the Queue's insertion order
+    // for ties, so equal-priority waiters stay FIFO.
+    var best = _waiters.first;
+    for (final w in _waiters) {
+      if (w.priority > best.priority) best = w;
+    }
+    _waiters.remove(best);
+    if (best.id != null) _byId.remove(best.id);
+    best.completer.complete();
+  }
+}
+
+class _Wait {
+  _Wait(this.id, this.priority);
+
+  final String? id;
+  int priority;
+  final completer = Completer<void>();
 }
 
 /// Reader-side orchestration (doc 10 + 07 §5): chapter page lists (with
@@ -114,6 +171,21 @@ class ReaderRepo {
 
   /// Image fetches go through the shared 2-slot pool (doc 10 §Prefetch).
   final TaskQueue queue = TaskQueue(maxActive: 2);
+
+  /// Queue priorities: the page ON SCREEN outranks everything queued;
+  /// ordinary reading pages outrank the downloads worker, which shares
+  /// this pool — a background chapter download must never make the
+  /// visible page wait behind it.
+  static const _prioVisible = 1 << 20;
+  static const _prioReading = 1;
+
+  /// Promotions that arrived before the page's fetch was queued (its
+  /// disk-cache check inside [resolvePage] was still running) — consumed
+  /// at enqueue in [fetchPage]. Bounded by pages visited; a stale entry
+  /// only makes a later refetch of that page fast.
+  final _urgentBeforeQueue = <String>{};
+
+  static String _pageId(int chapterId, int idx) => 'page:$chapterId:$idx';
 
   Source? sourceById(String id) {
     for (final s in sources) {
@@ -277,6 +349,11 @@ class ReaderRepo {
   /// per-page fallback.
   Future<PageFile> fetchPage(
       int chapterId, ReaderPageRef ref, String referer) {
+    final id = _pageId(chapterId, ref.idx);
+    // A promotion that arrived while this page's disk check was still
+    // running rides along here; every reading fetch otherwise outranks
+    // the downloads worker's (priority 0) page fetches.
+    final urgent = _urgentBeforeQueue.remove(id);
     return queue.run(() async {
       final result =
           await pipeline.fetchAndStore(ref.url, referer: referer);
@@ -291,7 +368,29 @@ class ReaderRepo {
           hash: result.hash,
           width: result.width,
           height: result.height);
-    });
+    }, id: id, priority: urgent ? _prioVisible : _prioReading);
+  }
+
+  /// The reader calls this whenever the page it is SHOWING changes: that
+  /// page's pending fetch jumps to the front of the shared queue, and the
+  /// chapter's other queued pages drop back to ordinary reading
+  /// priority — only the page on screen holds the visible slot. A fast
+  /// scroll flashes past many pages, each of which queues a fetch; the
+  /// page it lands on must not wait behind them (user report 2026-11-30:
+  /// "jump from page 1 to page 40 takes very long, like it loads page
+  /// 1-39 first"). Disk-cached pages never queue, so this only reorders
+  /// NETWORK fetches; an idempotent no-op when the page is resolved.
+  void prioritizeVisible(LoadedChapter loaded, int idx) {
+    if (idx < 0 || idx >= loaded.pages.length) return;
+    final prefix = 'page:${loaded.chapter.id}:';
+    queue.demoteWhere((id) => id.startsWith(prefix), _prioReading);
+    final id = '$prefix$idx';
+    if (!queue.reprioritize(id, _prioVisible)) {
+      // Not queued: it resolved from disk / is already running, or its
+      // resolve is still inside the disk-cache check. Arm the sticky
+      // flag for the last case (harmless for the others).
+      _urgentBeforeQueue.add(id);
+    }
   }
 
   /// Next/previous chapter for auto-next and the chrome buttons: the

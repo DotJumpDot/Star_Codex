@@ -2,6 +2,12 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-11-30 — Fix: reader page-fetch priority (user report). The page
+  on screen now jumps to the front of the fetch queue — a fast scroll
+  from page 1 to 40 used to load pages 1-39 first and make the landing
+  page wait minutes; the queue was strict FIFO. Reading pages also
+  outrank the downloads worker, and a chapter reopened at page N seeds
+  prefetch around N instead of 0. 391 tests green, analyze clean.
 - 2026-11-30 — Emulator pass of the polish batch (API 36): launch, drawer,
   lazy tabs, pull-to-refresh, empty states, search history, "Start
   reading", chapter picker, prefetch slider all confirmed on screen. One

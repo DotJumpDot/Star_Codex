@@ -237,6 +237,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           .read(chaptersDaoProvider)
           .progress(loaded.chapter.id!);
       if (!mounted) return;
+      // Resume page (doc 10 DoD): completed chapters restart from the
+      // top. Computed here so the prefetch seed and the post-frame jump
+      // agree on one page.
+      final resume = progress != null && !progress.completed
+          ? progress.pageIndex.clamp(0, loaded.pages.length - 1)
+          : 0;
       setState(() {
         _failed = false;
         _loaded = loaded;
@@ -245,16 +251,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scroll.hasClients) return;
-        if (progress != null && !progress.completed && progress.pageIndex > 0) {
+        if (resume > 0) {
           final offsets = slotOffsets(_heights);
-          final idx = progress.pageIndex.clamp(0, offsets.length - 1);
+          final idx = resume.clamp(0, offsets.length - 1);
           _scroll.jumpTo(
             offsets[idx].clamp(0.0, _scroll.position.maxScrollExtent),
           );
           _currentPage = idx;
         }
       });
-      _seedPrefetch();
+      // Seed around the page we land on, and make that page the queue's
+      // next fetch — the page on screen must never wait behind pages
+      // queued on the way (user report 2026-11-30).
+      _seedPrefetch(resume);
+      _repo.prioritizeVisible(loaded, resume);
       // "On reading" marker: a chapter left open for a couple of seconds
       // counts as started (user request 2026-10-22). The write cannot
       // regress a finished chapter, and the timer is cancelled when the
@@ -288,16 +298,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// derive from this, so zooming rescales the whole strip uniformly.
   double get _slotWidth => _screenWidth * _crop.zoom;
 
-  /// Seed pages [0..5] into the queue (doc 10 §Prefetch), then keep
-  /// [ _prefetchAhead ] pages moving as the user scrolls (the setting
-  /// actually drives prefetch; cacheExtent alone is fixed at ~2 screens).
-  void _seedPrefetch() {
+  /// Seed pages [from .. from+5] into the queue (doc 10 §Prefetch), then
+  /// keep [ _prefetchAhead ] pages moving as the user scrolls (the
+  /// setting actually drives prefetch; cacheExtent alone is fixed at ~2
+  /// screens). Seeding around the RESUME page — not 0..5 — means a
+  /// chapter reopened at page 30 queues the pages it will show next,
+  /// not six it will not.
+  void _seedPrefetch(int from) {
     final loaded = _loaded;
     if (loaded == null) return;
-    for (var i = 0; i < loaded.pages.length && i <= 5; i++) {
+    for (var i = from; i < loaded.pages.length && i <= from + 5; i++) {
       _resolvePage(i);
     }
-    _prefetchFrom(0);
+    _prefetchFrom(from);
   }
 
   void _prefetchFrom(int page) {
@@ -490,6 +503,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final page = currentPageIndex(offsets, _heights, _scroll.offset, viewport);
     if (page != _currentPage) {
       setState(() => _currentPage = page);
+      // The page just shown moves to the front of the fetch queue (and
+      // the chapter's earlier visible-slot promotions drop back) — on a
+      // fast scroll the newest page always wins the next free slot.
+      _repo.prioritizeVisible(loaded, page);
       _prefetchFrom(page);
     }
 

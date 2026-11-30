@@ -346,6 +346,195 @@ void main() {
       }
       expect(await Future.wait(futures), [0, 1, 2, 3, 4, 5]);
     });
+
+    test('queue: a promoted waiter takes the next free slot before '
+        'earlier lower-priority ones', () async {
+      final gate = <Completer<void>>[];
+      final started = <int>[];
+      final q = TaskQueue(maxActive: 1);
+      final futures = <Future<int>>[];
+      for (var i = 0; i < 3; i++) {
+        futures.add(q.run(() async {
+          started.add(i);
+          final c = Completer<void>();
+          gate.add(c);
+          await c.future;
+          return i;
+        }, id: 't$i'));
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(started, [0]); // the only slot is held by task 0
+
+      // The reader "lands" on task 2 — its pending work jumps the queue.
+      expect(q.reprioritize('t2', 1), isTrue);
+      gate.removeAt(0).complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(started, [0, 2], reason: 'promoted waiter ran before task 1');
+
+      // Drain the rest: each completion releases exactly one waiter. The
+      // trailing pump matters — a released waiter starts (and adds its
+      // gate) in a MICROTASK, so without it the loop would check
+      // `gate.isNotEmpty` before the next gate exists and exit early,
+      // leaving a future forever pending (hung the first version of
+      // this test).
+      while (gate.isNotEmpty) {
+        await Future<void>.delayed(Duration.zero);
+        final wave = [...gate];
+        gate.clear();
+        for (final g in wave) {
+          g.complete();
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(await Future.wait(futures), [0, 1, 2]);
+    });
+
+    test('queue: reprioritize misses unknown/running ids; demoteWhere '
+        'lowers the matching ones', () async {
+      final q = TaskQueue(maxActive: 1);
+      final gate = <Completer<void>>[];
+      final started = <String>[];
+      final running = q.run(() async {
+        started.add('running');
+        final c = Completer<void>();
+        gate.add(c);
+        await c.future;
+        return 1;
+      }, id: 'a');
+      await Future<void>.delayed(Duration.zero);
+      expect(q.reprioritize('a', 5), isFalse, reason: 'already running');
+      expect(q.reprioritize('missing', 5), isFalse, reason: 'never queued');
+
+      // Two queued waiters, both promoted; demoteWhere drops the first
+      // back down — the other one must take the next free slot.
+      final w1 = q.run(() async {
+        started.add('w1');
+        return 1;
+      }, id: 'page:1:1');
+      final w2 = q.run(() async {
+        started.add('w2');
+        return 2;
+      }, id: 'page:2:2');
+      expect(q.reprioritize('page:1:1', 9), isTrue);
+      expect(q.reprioritize('page:2:2', 8), isTrue);
+      expect(q.demoteWhere((id) => id.startsWith('page:1:'), 1), 1);
+      gate.removeAt(0).complete();
+      await Future.wait([running, w1, w2]);
+      expect(started, ['running', 'w2', 'w1']);
+    });
+
+    /// Recording-fetcher repo: [started] collects URLs in fetch START
+    /// order, which mirrors the queue's release order. Hosts must really
+    /// resolve (SafeHttp validates DNS before the fetcher runs), so the
+    /// two fetched pages sit on example.com / www.example.com — separate
+    /// rate-limiter gates, each first-request-immediate (no real timers).
+    ({ReaderRepo repo, List<String> started}) recordingRepo() {
+      final started = <String>[];
+      final blobs = BlobStore(rootDir: tempRoot, blobsDao: BlobsDao(db));
+      return (
+        repo: ReaderRepo(
+          sources: const [],
+          seriesDao: SeriesDao(db),
+          chaptersDao: chaptersDao,
+          blobs: blobs,
+          pipeline: ImagePipeline(
+            http: SafeHttp(
+              rateLimiter: RateLimiter(seed: 1),
+              fetcher: (uri, options) async {
+                started.add(uri.toString());
+                return Response<List<int>>(
+                  requestOptions: RequestOptions(path: uri.toString()),
+                  statusCode: 200,
+                  data: fakePng(uri.toString().hashCode & 0xFF, 300),
+                );
+              },
+            ),
+            blobs: blobs,
+            compressor: (bytes, {originalW, originalH, maxWidth}) async =>
+                Uint8List.fromList(bytes.reversed.toList()),
+          ),
+        ),
+        started: started,
+      );
+    }
+
+    test('prioritizeVisible: the page the reader lands on is fetched '
+        'before pages queued ahead of it', () async {
+      final g = recordingRepo();
+      final urls = [
+        for (var i = 0; i < 8; i++) 'https://example.com/p$i.jpg',
+      ];
+      urls[2] = 'https://example.com/p2.jpg';
+      urls[5] = 'https://www.example.com/p5.jpg';
+      final c = seed(1, 'slow-manga', 9, 'https://a/ch9');
+      final id = await seedChapter(c, pageUrls: urls);
+      final loaded = LoadedChapter(
+        chapter: (await chaptersDao.byId(id))!,
+        pages: [for (var i = 0; i < urls.length; i++) ReaderPageRef(idx: i, url: urls[i])],
+        referer: '',
+      );
+
+      // Background tasks hold both queue slots (like downloads do).
+      final bg = [Completer<void>(), Completer<void>()];
+      final bg0 = g.repo.queue.run(() => bg[0].future);
+      final bg1 = g.repo.queue.run(() => bg[1].future);
+      await Future<void>.delayed(Duration.zero);
+
+      // Pages 2 and 5 queue; the reader flashes past 2 and lands on 5.
+      final f2 = g.repo.fetchPage(id, loaded.pages[2], '');
+      final f5 = g.repo.fetchPage(id, loaded.pages[5], '');
+      await Future<void>.delayed(Duration.zero);
+      g.repo.prioritizeVisible(loaded, 2);
+      g.repo.prioritizeVisible(loaded, 5); // demotes 2's promotion back
+      expect(g.started, isEmpty);
+
+      // Free ONE slot: page 5's fetch takes it — page 2 stays queued.
+      bg[0].complete();
+      await f5;
+      expect(g.started, [urls[5]]);
+      bg[1].complete();
+      await f2;
+      await Future.wait([bg0, bg1]);
+      expect(g.started, [urls[5], urls[2]]);
+    });
+
+    test('prioritizeVisible: a promotion that arrives before the fetch is '
+        'queued is honored when it enqueues (sticky)', () async {
+      final g = recordingRepo();
+      final urls = [
+        for (var i = 0; i < 8; i++) 'https://example.com/p$i.jpg',
+      ];
+      urls[2] = 'https://example.com/p2.jpg';
+      urls[5] = 'https://www.example.com/p5.jpg';
+      final c = seed(1, 'slow-manga', 9, 'https://a/ch9');
+      final id = await seedChapter(c, pageUrls: urls);
+      final loaded = LoadedChapter(
+        chapter: (await chaptersDao.byId(id))!,
+        pages: [for (var i = 0; i < urls.length; i++) ReaderPageRef(idx: i, url: urls[i])],
+        referer: '',
+      );
+
+      final bg = [Completer<void>(), Completer<void>()];
+      final bg0 = g.repo.queue.run(() => bg[0].future);
+      final bg1 = g.repo.queue.run(() => bg[1].future);
+      await Future<void>.delayed(Duration.zero);
+
+      // Page 2 queues; the user lands on 5 BEFORE its slot has resolved
+      // anything (the disk-cache check is still running) — the promotion
+      // must survive until page 5's fetch is enqueued.
+      final f2 = g.repo.fetchPage(id, loaded.pages[2], '');
+      await Future<void>.delayed(Duration.zero);
+      g.repo.prioritizeVisible(loaded, 5);
+      final f5 = g.repo.fetchPage(id, loaded.pages[5], '');
+
+      bg[0].complete();
+      await f5;
+      expect(g.started, [urls[5]]);
+      bg[1].complete();
+      await f2;
+      await Future.wait([bg0, bg1]);
+      expect(g.started, [urls[5], urls[2]]);
+    });
   });
 
   group('adjacentChapter', () {

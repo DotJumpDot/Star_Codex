@@ -186,6 +186,10 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   the tree use `find.byType(X, skipOffstage: false)` (shell_lazy_tabs
   test, 2026-11-30 — the first version "proved" laziness with finders
   that could not see mounted tabs).
+- **A gated TaskQueue drain loop must pump AFTER completing a wave** —
+  a released waiter starts in a MICROTASK, so checking the gate list
+  before it runs exits the loop early and leaves a future forever
+  pending (silent 30 s test timeout, reader_repo_test 2026-11-30).
 - A single `pump(const Duration(milliseconds: 300))` may NOT complete a
   modal-bottom-sheet entrance for tap targeting — use `pumpAndSettle` in
   the single-screen case above, or tap after two pumps.

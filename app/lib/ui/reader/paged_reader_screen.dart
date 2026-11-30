@@ -212,6 +212,10 @@ class _PagedReaderScreenState extends ConsumerState<PagedReaderScreen> {
       });
       _pageController!.addListener(_onPixels);
       _prefetchFrom(initial);
+      // The resumed-at page goes to the front of the fetch queue — the
+      // page on screen must never wait behind pages queued before it
+      // (user report 2026-11-30).
+      _repo.prioritizeVisible(loaded, initial);
       // "On reading" marker — a chapter left open for a couple of
       // seconds counts as started (user request 2026-10-22).
       _startedTimer?.cancel();
@@ -327,6 +331,9 @@ class _PagedReaderScreenState extends ConsumerState<PagedReaderScreen> {
     final loaded = _loaded;
     if (loaded == null) return;
     setState(() => _page = page);
+    // The page just shown moves to the front of the fetch queue; the
+    // chapter's earlier promotions drop back to ordinary priority.
+    _repo.prioritizeVisible(loaded, page);
     _prefetchFrom(page);
     final now = DateTime.now();
     if (now.difference(_lastSave) >= const Duration(milliseconds: 500)) {

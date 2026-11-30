@@ -2053,3 +2053,47 @@ dependency; bundling the default family contradicts app_fonts.dart's
 polling settings + connectivity every second, the novel reader building
 a non-builder Column over every paragraph, novel chapter switches
 bypassing `replaceReaderRoute` (harmless today).
+
+## 2026-11-30 (3) — Reader page-fetch priority (user-reported)
+
+User report (from an old build, still true in 1.7.3): "if I open
+chapter and on page 1, page 2 seems to load FASTER than page 1 …
+when I jump from page 1 to page 40 it takes very long, like it loads
+page 1-39 first." Root cause confirmed in code: `TaskQueue`
+(reader_repo.dart) was a strict FIFO, and every page fetch — visible
+page or prefetch — entered it in arrival order. A fast scroll queues a
+fetch per page flashed past; the page you LAND on waited behind all of
+them. (Page 2 loading "faster" than page 1 on a fresh open was the same
+thing: the slot's own build queued page 1's fetch, then seed-prefetch
+queued 1..6 — page 1 behind nothing, but any re-queue/retry or sibling
+contention reordered it; the structural fix covers both.)
+
+- **`TaskQueue` now takes `{String? id, int priority}`** and serves the
+  HIGHEST-priority waiter on every freed slot (first-queued wins ties —
+  `strict >` keeps the Queue's insertion order). `reprioritize(id, p)`
+  raises a QUEUED task (false = running/finished/unknown);
+  `demoteWhere(test, p)` lowers matching queued ids. No timers — still
+  FakeAsync-safe.
+- **`ReaderRepo.prioritizeVisible(loaded, idx)`** is called by the
+  webtoon reader on every page change (and at open, with the resume
+  page) and by the paged reader on `_onPageChanged` (and at open): it
+  demotes the chapter's earlier queued pages back to reading priority
+  and promotes the visible page's fetch to the front. If the page's
+  fetch is not queued (disk hit / already running), the promotion arms a
+  STICKY flag (`_urgentBeforeQueue`) consumed at enqueue — a promotion
+  that arrives while the page's disk-cache check is still running must
+  not be lost. Ids are `page:<chapterId>:<idx>`.
+- **Reading pages outrank downloads** (`_prioReading = 1`): the
+  downloads worker shares this pool (`fetchPage`) with priority 0, so a
+  background chapter download can never make the visible page wait.
+- **Webtoon seed changed:** `_seedPrefetch(from)` seeds [from..from+5]
+  around the RESUME page instead of [0..5] — a chapter reopened at page
+  30 used to queue six pages it would not show next.
+- Do NOT reintroduce a bare `queue.run(...)` for page fetches — a
+  priority-less enqueue is how the regression returns.
+
+Widget-test note: a gated TaskQueue drain loop must pump AFTER
+completing a wave — a released waiter starts in a MICROTASK, so
+checking the gate list before it runs exits the loop early and leaves a
+future forever pending (hung the first version of the new test; now in
+AGENTS.md too).
