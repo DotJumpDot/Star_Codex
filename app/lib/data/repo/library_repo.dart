@@ -58,18 +58,27 @@ class LibraryRepo {
     final numbers = <int, Set<double>>{};
     final completed = <int, Set<double>>{};
     final maxUpdated = <int, int?>{};
+    // Dated (number, uploaded_at) pairs. The "new chapter" rule below
+    // needs the completed sets, which are complete only after this pass —
+    // so the old SECOND whole-table scan is folded in here (2026-12-04
+    // perf batch). LIBRARY-only: the chapters table also holds every card
+    // the feed ever materialized, and both scans used to decode all of it
+    // on every Library open.
+    final dated = <int, List<({double number, int at})>>{};
     for (final r in await seriesDao.db.rawQuery('''
-      SELECT series_id, number, uploaded_at,
+      SELECT c.series_id, c.number, c.uploaded_at,
              EXISTS(SELECT 1 FROM read_progress rp
                     WHERE rp.chapter_id = c.id AND rp.completed = 1) AS done
       FROM chapters c
+      JOIN library l ON l.series_id = c.series_id
     ''')) {
       final sid = r['series_id'] as int;
       final chNum = (r['number'] as num).toDouble();
       (numbers[sid] ??= {}).add(chNum);
       if ((r['done'] as int) == 1) (completed[sid] ??= {}).add(chNum);
-      maxUpdated[sid] = _maxOf(
-          maxUpdated[sid], (r['uploaded_at'] as num?)?.toInt());
+      final at = (r['uploaded_at'] as num?)?.toInt();
+      maxUpdated[sid] = _maxOf(maxUpdated[sid], at);
+      if (at != null) (dated[sid] ??= []).add((number: chNum, at: at));
     }
     // Doc-13 badge rule, deduped by NUMBER: mirrors carry the same new
     // chapter and "2 ตอนใหม่" must mean two new chapters, not two copies.
@@ -97,21 +106,15 @@ class LibraryRepo {
         if (e.value.isNotEmpty) e.key: e.value.reduce(_maxDouble),
     };
     final newNumbers = <int, Set<double>>{};
-    for (final r in await seriesDao.db.rawQuery(
-      'SELECT series_id, number, uploaded_at FROM chapters '
-      'WHERE uploaded_at IS NOT NULL',
-    )) {
-      final sid = r['series_id'] as int;
-      final number = (r['number'] as num).toDouble();
+    for (final entry in dated.entries) {
+      final sid = entry.key;
       final maxCompleted = maxCompletedBySeries[sid];
-      if (maxCompleted != null) {
-        if (number > maxCompleted) (newNumbers[sid] ??= {}).add(number);
-        continue;
-      }
       final lastRead = lastReadById[sid];
-      final at = r['uploaded_at'] as int;
-      if (lastRead == null || at > lastRead) {
-        (newNumbers[sid] ??= {}).add(number);
+      for (final d in entry.value) {
+        final isNew = maxCompleted != null
+            ? d.number > maxCompleted
+            : (lastRead == null || d.at > lastRead);
+        if (isNew) (newNumbers[sid] ??= {}).add(d.number);
       }
     }
 
@@ -128,7 +131,13 @@ class LibraryRepo {
     final altsBySeries = <int, List<String>>{};
     final coverBySeries = <int, String?>{};
     final coverSourceBySeries = <int, String?>{};
-    for (final link in await seriesDao.db.query('series_sources')) {
+    for (final link in await seriesDao.db.rawQuery(
+      // LIBRARY-only (2026-12-04 perf batch): series_sources holds a row
+      // for every series the feed ever materialized. Served by the
+      // (series_id, source_id) primary key.
+      'SELECT * FROM series_sources '
+      'WHERE series_id IN (SELECT series_id FROM library)',
+    )) {
       final sid = link['series_id'] as int;
       (sourcesBySeries[sid] ??= []).add(link['source_id'] as String);
       // Pair the cover URL with ITS source — a first link without a
@@ -148,6 +157,7 @@ class LibraryRepo {
     for (final r in await seriesDao.db.rawQuery('''
       SELECT st.series_id AS sid, t.name AS name
       FROM series_tags st JOIN tags t ON t.id = st.tag_id
+      WHERE st.series_id IN (SELECT series_id FROM library)
     ''')) {
       (tagsBySeries[r['sid'] as int] ??= []).add(r['name'] as String);
     }

@@ -478,4 +478,45 @@ void main() {
       expect(card.coverReferer, goManga.referer); // NOT slow-manga's
     });
   });
+
+  // 2026-12-04 perf batch: load() reads only LIBRARY series. The chapters /
+  // links / tags of every card the feed materialized must never reach the
+  // Library counters (they used to: two full-table chapter scans + all
+  // links + all tags on every open).
+  test('non-library series never leak into the counts', () async {
+    final a = await series('Library One', tags: ['Action']);
+    await link(a, 'slow-manga', 'https://s/a');
+    await chapter(a, 'slow-manga', 1, uploadedAt: now - 5000);
+    await chapter(a, 'slow-manga', 2, uploadedAt: now + 5000);
+
+    // Materialized by the feed, never added to the library — with its own
+    // chapters, link (and cover) and tag.
+    final ghost = await seriesDao.insert(Series(
+      title: 'Ghost Series',
+      titleNorm: normalizeTitle('Ghost Series'),
+      createdAt: now,
+      updatedAt: now,
+    ));
+    await link(ghost, 'go-manga', 'https://g/a',
+        coverUrl: 'https://g/ghost.jpg');
+    for (var n = 1; n <= 40; n++) {
+      await chapter(ghost, 'go-manga', n.toDouble(), uploadedAt: now + 9000);
+    }
+    final ghostTag = await db.insert('tags', {'name': 'GhostTag'},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.insert('series_tags', {'series_id': ghost, 'tag_id': ghostTag},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+
+    final cards = await repo.load();
+    expect(cards, hasLength(1));
+    final card = cards.single;
+    expect(card.title, 'Library One');
+    expect(card.chapterNumbers, {1.0, 2.0});
+    expect(card.completedNumbers, isEmpty);
+    expect(card.sources, ['slow-manga']);
+    expect(card.altTitles, isEmpty);
+    expect(card.tags, ['Action'], reason: 'the ghost tag must not leak');
+    expect(card.newCount, 2);
+    expect(card.coverUrl, isNull, reason: 'the ghost cover must not leak');
+  });
 }
