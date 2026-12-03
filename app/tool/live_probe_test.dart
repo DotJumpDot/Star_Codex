@@ -48,7 +48,7 @@ Future<String> walk(Source source, SafeHttp http,
   final first = feed.firstWhere((s) => !s.isAdult, orElse: () => feed.first);
   final detail = await source.detail(first.url);
   final line = StringBuffer(
-      'feed=${feed.length} (18+=${adult}) chapters=${detail.chapters.length} '
+      'feed=${feed.length} (18+=$adult) chapters=${detail.chapters.length} '
       'type=${detail.type ?? '?'}');
   if (detail.chapters.isEmpty || !probePages) return line.toString();
   final chapter = detail.chapters.last; // newest free chapter

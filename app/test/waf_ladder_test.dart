@@ -67,8 +67,32 @@ class FakeWebview extends WebviewGate {
   final postCalls = <Uri>[];
   final postBodies = <String>[];
 
+  /// In-page fetch tier (JSON POSTs after the solve): records the body
+  /// and returns [jsonResponse].
+  final jsonCalls = <(Uri, String)>[];
+  LaneResponse jsonResponse = LaneResponse(
+      status: 200, body: utf8.encode('{"inPage":true}'));
+
+  /// Returned once the challenge has been "solved" (a fetch happened) —
+  /// mirrors the real gate relaying the fresh cf_clearance cookie.
+  Map<String, String> relayAfterSolve = const {};
+
   @override
-  Future<Map<String, String>> relayHeadersFor(Uri uri) async => const {};
+  Future<Map<String, String>> relayHeadersFor(Uri uri) async =>
+      fetchCalls.isEmpty && postCalls.isEmpty && jsonCalls.isEmpty
+          ? const {}
+          : relayAfterSolve;
+
+  @override
+  Future<LaneResponse> postJsonInPage(
+    Uri uri,
+    String body, {
+    String contentType = 'application/json',
+    bool allowManualUnlock = false,
+  }) {
+    jsonCalls.add((uri, body));
+    return Future.value(jsonResponse);
+  }
 
   @override
   Future<LaneResponse> fetchHtml(Uri uri, {bool allowManualUnlock = false}) {
@@ -202,8 +226,9 @@ void main() {
 
       final text = await http.getHtml(uri);
       expect(text, '<html>via-webview</html>');
-      // once as the cronet tier, once as the webview tier's relay attempt
-      expect(cronet.calls, 2);
+      // cronet tier → webview tier's relay attempt → post-solve retry
+      // (still challenged → the WebView document is the fallback).
+      expect(cronet.calls, 3);
       expect(webview.fetchCalls, [uri]);
     });
 
@@ -367,11 +392,133 @@ void main() {
       final bytes = await http.postForm(uri, {'q': 'x'});
       expect(utf8.decode(bytes), '<html>via-webview-post</html>');
       // dio challenged → cronet POST challenged → webview-tier relayed
-      // cronet POST challenged → WebView postUrl.
-      expect(cronet.calls, 2);
+      // cronet POST challenged → WebView postUrl → (post-solve cronet
+      // retry, still challenged) → the WebView document.
+      expect(cronet.calls, 3);
       expect(webview.postCalls, [uri]);
       expect(webview.postBodies, ['q=x']);
       expect(webview.fetchCalls, isEmpty);
+    });
+
+    test('a JSON API behind the challenge gets cronet bytes, not the DOM',
+        () async {
+      // duckki, 2026-12-03: the WebView "document" of a JSON endpoint is
+      // <html><body><pre>…</pre></body></html> — the adapter then failed
+      // with "non-JSON response". After the solve, the real bytes must
+      // come from cronet with the freshly relayed clearance.
+      final webview = FakeWebview()
+        ..html = LaneResponse(
+            status: 200,
+            body: utf8.encode('<html><body><pre>{"ok":1}</pre></body>'
+                '</html>'))
+        ..relayAfterSolve = {'cookie': 'cf_clearance=abc'};
+      Map<String, String>? lastExtra;
+      final cronet = FakeCronet((u, extra) async {
+        lastExtra = extra;
+        if (webview.fetchCalls.isEmpty) {
+          return LaneResponse(
+              status: 403,
+              body: utf8.encode('Just a moment...'),
+              headers: {'server': 'cloudflare'});
+        }
+        return LaneResponse(
+            status: 200,
+            body: utf8.encode('{"ok":1,"via":"cronet"}'),
+            headers: {'content-type': 'application/json'});
+      });
+      final http = SafeHttp(
+        rateLimiter: RateLimiter(seed: 1),
+        fetcher: (u, options) async => throw _cfBlock(u),
+        delay: (_) async {},
+        gate: WafGate(cronet: cronet, webview: webview),
+      );
+
+      final body = await http.getHtml(uri);
+      expect(body, '{"ok":1,"via":"cronet"}');
+      expect(jsonDecode(body), {'ok': 1, 'via': 'cronet'});
+      expect(webview.fetchCalls, [uri], reason: 'the challenge was solved');
+      expect(lastExtra!['cookie'], 'cf_clearance=abc',
+          reason: 'the retry must carry the clearance the solve produced');
+    });
+
+    test('a direct-lane 204 on a JSON POST promotes the host', () async {
+      // The CF edge can answer a challenged POST with an empty 204 and
+      // dio sees it as a success (duckki, 2026-12-03).
+      final cronet = FakeCronet((u, extra) async => LaneResponse(
+          status: 200,
+          body: utf8.encode('{"from":"cronet"}'),
+          headers: {'content-type': 'application/json'}));
+      final http = httpWith(
+        fetcher: (u, options) async => _dioResponse(u, 204, const []),
+        cronet: cronet,
+        webview: FakeWebview(),
+      );
+
+      final bytes = await http.postJson(uri, {'page': 1});
+      expect(jsonDecode(utf8.decode(bytes)), {'from': 'cronet'});
+      expect(cronet.methods, ['POST']);
+      expect(jsonDecode(cronet.bodies.single!), {'page': 1});
+    });
+
+    test('a challenged JSON POST runs inside the WebView after the solve',
+        () async {
+      // duckki, 2026-12-03: the zone answers a cronet JSON POST with an
+      // EMPTY 204. cf_clearance is bound to the engine that solved it,
+      // so the retry that works is a same-origin fetch() in the cleared
+      // WebView — the site's own client shape.
+      final webview = FakeWebview()
+        ..jsonResponse = LaneResponse(
+            status: 200, body: utf8.encode('{"items":[1]}'));
+      final cronet = FakeCronet((u, extra) async =>
+          LaneResponse(status: 204, body: const []));
+      final http = SafeHttp(
+        rateLimiter: RateLimiter(seed: 1),
+        fetcher: (u, options) async => throw _cfBlock(u),
+        delay: (_) async {},
+        gate: WafGate(cronet: cronet, webview: webview),
+      );
+
+      final bytes = await http.postJson(uri, {'page': 1, 'q': 'x'});
+      expect(jsonDecode(utf8.decode(bytes)), {
+        'items': [1],
+      });
+      expect(webview.jsonCalls.single.$1, uri);
+      expect(webview.jsonCalls.single.$2, '{"page":1,"q":"x"}',
+          reason: 'the in-page fetch carries the JSON body');
+      expect(webview.postCalls, isEmpty,
+          reason: 'a JSON POST must never ride a form navigation');
+    });
+
+    test('a challenged JSON POST takes cronet bytes when the relay passes',
+        () async {
+      final webview = FakeWebview()
+        ..relayAfterSolve = {'cookie': 'cf_clearance=abc'};
+      final cronet = FakeCronet((u, extra) async {
+        if (webview.jsonCalls.isEmpty) {
+          return LaneResponse(
+              status: 403,
+              body: utf8.encode('Just a moment...'),
+              headers: {'server': 'cloudflare'});
+        }
+        return LaneResponse(
+            status: 200,
+            body: utf8.encode('{"items":[2]}'),
+            headers: {'content-type': 'application/json'});
+      });
+      final http = SafeHttp(
+        rateLimiter: RateLimiter(seed: 1),
+        fetcher: (u, options) async => throw _cfBlock(u),
+        delay: (_) async {},
+        gate: WafGate(cronet: cronet, webview: webview),
+      );
+
+      final bytes = await http.postJson(uri, {'page': 1, 'q': 'x'});
+      expect(jsonDecode(utf8.decode(bytes)), {
+        'items': [2],
+      });
+      expect(cronet.methods.last, 'POST');
+      expect(jsonDecode(cronet.bodies.last!), {'page': 1, 'q': 'x'},
+          reason: 'the post-solve retry keeps the JSON body');
     });
   });
 }

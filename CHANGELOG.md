@@ -2,6 +2,19 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Fix: WAF ladder for JSON APIs (found by the on-device
+  pass). duckki's Cloudflare answers a challenged JSON POST with an
+  **empty 204**, which read as success and surfaced as "non-JSON
+  response". An empty 204 on a POST is now challenge-shaped on every
+  lane (dio, cronet, webview); on the WebView tier a JSON POST runs as a
+  same-origin `fetch()` inside the cleared page (`WebviewGate
+  .postJsonInPage` — the site's own client shape, and the only one that
+  works once `cf_clearance` is bound to the solving engine), with the
+  form-navigation tier kept for form POSTs; after a solve, GET bytes are
+  re-fetched through cronet with the fresh clearance so a JSON API's
+  WebView "document" never reaches a parser. All seven new sources now
+  connect on the emulator; per-source results and the debug-only
+  lane/body-shape logs are recorded in `Docs/Reseach/STATE.md`.
 - 2026-12-03 — Feature: Bookstore tab. Six Thai coin-shop platforms in one
   drawer tab (`BrowseScope.bookstore`, db v16): kairew, readtoon, pengi,
   duckki, readrealm, chaply — webtoons and novels, normal + 18+ side by

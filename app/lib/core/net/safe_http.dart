@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
 import 'dns_fallback.dart';
 import 'net_exception.dart';
@@ -145,7 +146,14 @@ class SafeHttp {
   /// safe.
   Future<Uint8List> postJson(Uri uri, Map<String, Object?> body,
       {String? referer}) async {
-    return (await _loopFull(uri, referer: referer, method: 'POST', data: body))
+    return (await _loopFull(uri,
+            referer: referer,
+            method: 'POST',
+            data: body,
+            // Explicit: the lane handoff picks the in-page fetch tier for
+            // JSON bodies (SafeHttp's own default only applies in
+            // _withRetries).
+            contentType: 'application/json'))
         .bytes;
   }
 
@@ -330,11 +338,46 @@ class SafeHttp {
         } else {
           r = await gate.webview!.fetchHtml(uri);
         }
-        if (WafGate.cloudflareSignature(r.status, r.body, r.headers)) {
+        if (_challengeShaped(r, method)) {
           try {
-            r = method == 'GET'
-                ? await gate.webview!.fetchHtml(uri)
-                : await gate.webview!.postForm(uri, text ?? '');
+            final LaneResponse solved;
+            if (method == 'GET') {
+              solved = await gate.webview!.fetchHtml(uri);
+            } else if ((contentType ?? '').contains('json')) {
+              // A JSON POST must run INSIDE the cleared page: cf_clearance
+              // is bound to the engine/UA/IP that solved it, so a cronet
+              // replay can stay challenged (Methods/100 §5.4), and the
+              // site's own page is a same-origin fetch() (duckki, 2026-12-03).
+              solved = await gate.webview!.postJsonInPage(uri, text ?? '');
+            } else {
+              solved = await gate.webview!.postForm(uri, text ?? '');
+            }
+            // The challenge is cleared. The WebView hands back
+            // `document.outerHTML` — right for an HTML page, but a JSON
+            // API arrives wrapped in <pre> (duckki's search answered
+            // "<html>…<pre>{…}</pre>" → non-JSON, 2026-12-03). Re-read
+            // the relayed clearance and take the REAL bytes from cronet;
+            // keep the solved document only when cronet is unavailable
+            // or still challenged.
+            r = solved;
+            final fresh = await gate.webview!.relayHeadersFor(uri);
+            final freshCookie = [?fresh['cookie'], ?session]
+                .where((c) => c.isNotEmpty)
+                .join('; ');
+            final retryLane = gate.cronet;
+            if (retryLane != null) {
+              final retried = await retryLane.fetch(uri,
+                  extraHeaders: {
+                    ...fresh,
+                    ...extra,
+                    if (freshCookie.isNotEmpty) 'cookie': freshCookie,
+                  },
+                  method: method,
+                  body: text);
+              if (!_challengeShaped(retried, method)) {
+                r = retried;
+              }
+            }
           } on NetException {
             // Top tier failed (challenge unsolved): stamp the host so
             // the next refresh fails fast instead of waiting 15 s again.
@@ -343,9 +386,18 @@ class SafeHttp {
           }
         }
       }
-      if (r.status >= 200 && r.status < 400) {
+      if (r.status >= 200 && r.status < 400 && !_challengeShaped(r, method)) {
         gate.noteSuccess(uri.host);
         SessionCookies.absorb(uri.host, [?r.headers['set-cookie']]);
+        if (kDebugMode) {
+          final body = r.body;
+          final text = body.length <= 300
+              ? utf8.decode(body, allowMalformed: true)
+              : '';
+          debugPrint('safe_http lane: ${uri.host} $lane ${r.status} '
+              '${body.length}B server=${r.headers['server']} '
+              'cf=${r.headers['cf-mitigated']} $text');
+        }
         return Response<List<int>>(
           requestOptions:
               RequestOptions(path: uri.toString(), method: 'GET'),
@@ -356,7 +408,7 @@ class SafeHttp {
           }),
         );
       }
-      if (WafGate.cloudflareSignature(r.status, r.body, r.headers)) {
+      if (_challengeShaped(r, method)) {
         final next = gate.escalate(uri.host);
         if (next == null || next == lane) {
           throw NetException('HTTP ${r.status}',
@@ -368,6 +420,15 @@ class SafeHttp {
       throw NetException('HTTP ${r.status}', uri: uri, statusCode: r.status);
     }
   }
+
+  /// A response that means "the WAF said no", not "here is your answer".
+  /// The classic shape is a Cloudflare 403/429/503; duckki's zone answers
+  /// a challenged JSON POST with an EMPTY 204 + `server: cloudflare`
+  /// instead (2026-12-03), which would otherwise pass as success and
+  /// surface as "non-JSON response" in the adapter.
+  static bool _challengeShaped(LaneResponse r, String method) =>
+      WafGate.cloudflareSignature(r.status, r.body, r.headers) ||
+      (method != 'GET' && r.status == 204 && r.body.isEmpty);
 
   Future<Response<List<int>>> _withRetries(Uri uri,
       {String? referer, String method = 'GET', Object? data, String? contentType}) async {
@@ -390,6 +451,21 @@ class SafeHttp {
             ));
         SessionCookies.absorb(
             uri.host, response.headers['set-cookie'] ?? const <String>[]);
+        if (kDebugMode) {
+          debugPrint('safe_http direct: ${uri.host} ${response.statusCode} '
+              '${response.data is List<int> ? (response.data as List<int>).length : -1}B');
+        }
+        // A challenged POST can come back as an EMPTY 204 from the
+        // Cloudflare edge (duckki, 2026-12-03) — dio treats it as a
+        // success. Promote the host a tier instead of handing the empty
+        // body to a JSON parser.
+        if (method != 'GET' &&
+            response.statusCode == 204 &&
+            (response.data?.isEmpty ?? true) &&
+            _gate != null) {
+          _gate.escalate(uri.host);
+          throw const _CloudflareBlock(204);
+        }
         return response;
       } on DioException catch (e) {
         final status = e.response?.statusCode;

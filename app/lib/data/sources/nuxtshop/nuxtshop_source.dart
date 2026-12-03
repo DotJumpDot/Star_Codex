@@ -278,17 +278,36 @@ class NuxtshopSource implements Source {
       throw SourceException(
         id,
         SourceErrorKind.parse,
-        detail: 'non-JSON response at $uri',
+        detail: 'non-JSON response at $uri [${_bodyShape(text)}]',
       );
     }
     if (decoded is! Map) {
       throw SourceException(
         id,
         SourceErrorKind.parse,
-        detail: 'unexpected JSON shape at $uri',
+        detail: 'unexpected JSON shape at $uri [${_bodyShape(text)}]',
       );
     }
     return Map<String, Object?>.from(decoded);
+  }
+
+  /// Structural tag of an unexpected body for site-break diagnostics:
+  /// an HTML title tells a challenge page ("Just a moment...") from the
+  /// site's own SPA shell; a short text prefix covers everything else.
+  /// Never dumps more than a tag (2026-12-03: duckki answered non-JSON
+  /// after its challenge had cleared).
+  static String _bodyShape(String text) {
+    final t = text.trimLeft();
+    if (t.startsWith('<')) {
+      final title = RegExp(r'<title[^>]*>([^<]{0,60})', caseSensitive: false)
+          .firstMatch(t)
+          ?.group(1)
+          ?.trim();
+      return 'html(${title == null || title.isEmpty ? 'no-title' : title},'
+          '${text.length}B)';
+    }
+    final head = t.length > 40 ? t.substring(0, 40) : t;
+    return 'text(${text.length}B):$head';
   }
 
   SourceException _mapNet(Uri uri, NetException e) {

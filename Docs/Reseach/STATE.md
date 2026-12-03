@@ -121,8 +121,43 @@ Result on the dev machine (dio lane only):
 | readtoon | ✅ feed 36 (16 adult) · detail 7 ch · 21 pages (AES exchange) · image webp 194 KB · **adult genre returns 36 rows** (the `rt_guest_mature=1` seed works) |
 | readrealm | ✅ feed 40 · detail 48 ch · 8 pages · jpeg 213 KB |
 | chaply | ✅ feed 20 (4 adult) · detail 2 free ch · 48 pages · jpeg 384 KB |
-| pengi / duckki | ⛔ Cloudflare 403 on `/api/frontend/project/search` from Windows — needs the Android cronet/webview ladder (expected; the worker measured the same with curl) |
-| kairew | ⛔ Cloudflare "Just a moment" on `/api/search/books/all` — and **curl gets the same challenge now** (the research worker saw 200 earlier on 2026-12-03): the site tightened its WAF against this network after the probing session. Not a dio-fingerprint issue; the Android ladder has to solve it, which is what the emulator/phone pass checks. |
+| pengi / duckki | ⛔ Cloudflare 403 from Windows (needs the Android ladder). **On the emulator both pass** — see below. |
+| kairew | ⛔ Cloudflare "Just a moment" from Windows *and* curl (the site tightened its WAF after the research session). **On the emulator it passes**: 2285 ms — `WafLane.cronet` carries the JSON feed after the ladder promotes the host. |
+
+### On-device pass (emulator, debug APK, 2026-12-03)
+
+Per-source "test connection" (Settings → the wifi icon on each row;
+text-only, no catalog content read) — every new source connected:
+
+| Source | Result |
+|---|---|
+| WEBTOON | ✅ 1802 ms |
+| Kairew | ✅ 2285 ms (ladder → cronet) |
+| ReadToon | ✅ 900 ms |
+| Pengi | ✅ 2734 ms (ladder → cronet) |
+| Duckki | ✅ 1005 ms — **after the fix below** (was: "non-JSON response") |
+| ReadRealm | ✅ 2876 ms |
+| Chaply | ✅ 448 ms |
+
+**Duckki bug found + fixed:** its zone answers a challenged JSON POST
+with an **empty 204** (`server: cloudflare`), which dio and the lanes
+treated as success → `non-JSON response`. Fixes in `SafeHttp` /
+`WebviewGate`:
+1. an empty 204 on a non-GET is challenge-shaped on every lane (direct,
+   cronet, webview) — the host is promoted instead of returning it;
+2. on the webview tier a JSON POST now runs as a same-origin
+   `fetch()` **inside the cleared page** (`WebviewGate.postJsonInPage`)
+   — cf_clearance is bound to the engine that solved it (Methods/100
+   §5.4), so that is the client shape that works; the form-navigation
+   tier stays for form POSTs (niceoppai);
+3. after a solve, GET bytes are re-fetched through cronet with the
+   fresh relayed clearance (a JSON API's WebView "document" is
+   `<pre>{…}</pre>` HTML, not the body).
+The rest of the pass: Webtoon tab renders real covers/stamps, detail
+shows 45 chapters with dates, the reader opened chapter 1 and its first
+CDN image rendered (the `Referer` rule works on device). One title
+carried WEBTOON's own 18+ notice as the chapter's first page while its
+listing card is not flagged — the app cannot know it earlier.
 
 ## Decisions still open (ask the user once units 4–5 are reached)
 

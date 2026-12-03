@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -352,8 +353,11 @@ class _SourceTileState extends ConsumerState<_SourceTile> {
       setState(() =>
           _testResult = tFmt(context, 'settings.source_ok',
               {'ms': '${watch.elapsedMilliseconds}'}));
-    } catch (_) {
+    } catch (e) {
       watch.stop();
+      // Debug builds: the row only says "failed", the reason (Cloudflare
+      // vs parse vs HTTP status) is what tells a site break apart.
+      if (kDebugMode) debugPrint('source test failed: ${widget.info.id}: $e');
       if (!mounted) return;
       setState(() =>
           _testResult = t(context, 'settings.source_err'));

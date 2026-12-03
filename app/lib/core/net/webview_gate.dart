@@ -217,6 +217,91 @@ class WebviewGate {
     });
   }
 
+  /// POST a JSON body from INSIDE the cleared page: a same-origin
+  /// `fetch()` with the page's own cookies. This is the client shape the
+  /// site itself uses, and the only one that carries a JSON API through a
+  /// zone that challenges non-document POSTs — duckki answers a cronet
+  /// JSON POST with an empty 204 and a WebView form navigation cannot
+  /// send JSON at all (2026-12-03, Docs/Reseach/duckki.md). The origin
+  /// root is navigated first so the challenge is solved in a document
+  /// context; [uri] must be same-origin.
+  Future<LaneResponse> postJsonInPage(
+    Uri uri,
+    String body, {
+    String contentType = 'application/json',
+    bool allowManualUnlock = false,
+  }) async {
+    final origin = Uri.parse(uri.origin);
+    try {
+      await _boot();
+    } catch (e) {
+      throw NetException('webview boot failed: $e', uri: uri);
+    }
+    return _serial(() async {
+      final cleared = await _loadUntilCleared(origin,
+          allowManualUnlock: allowManualUnlock);
+      if (!cleared) {
+        throw NetException('cloudflare challenge not solved',
+            uri: uri, statusCode: 403);
+      }
+      // Every injected value is a JSON-encoded string — none of them can
+      // break out of the script.
+      final script = '''
+(async () => {
+  try {
+    const r = await fetch(${jsonEncode(uri.toString())}, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': ${jsonEncode(contentType)},
+        'Accept': 'application/json',
+      },
+      body: ${jsonEncode(body)},
+    });
+    const t = await r.text();
+    window.__scPost = JSON.stringify({status: r.status, body: t});
+  } catch (e) {
+    window.__scPost = JSON.stringify({status: 0, body: String(e)});
+  }
+})();
+''';
+      try {
+        await _controller!.evaluateJavascript(source: script);
+      } catch (e) {
+        throw NetException('webview fetch script failed: $e', uri: uri);
+      }
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        Object? raw;
+        try {
+          raw = await _controller!
+              .evaluateJavascript(source: 'window.__scPost || ""');
+        } catch (_) {
+          continue; // page busy — keep polling
+        }
+        if (raw is! String || raw.isEmpty) continue;
+        await _controller!
+            .evaluateJavascript(source: 'window.__scPost = ""');
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map || decoded['status'] is! int) {
+          throw NetException('webview fetch returned junk', uri: uri);
+        }
+        final status = decoded['status'] as int;
+        if (status == 0) {
+          throw NetException(
+              'webview fetch failed: ${decoded['body']}', uri: uri);
+        }
+        return LaneResponse(
+          status: status,
+          body: utf8.encode('${decoded['body'] ?? ''}'),
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      throw NetException('webview fetch timed out', uri: uri);
+    });
+  }
+
   /// The settled page's HTML as a 200 [LaneResponse]. Callers own the
   /// cleared-wait; this only reads the document.
   Future<LaneResponse> _readDocument(Uri uri) async {
