@@ -2518,3 +2518,56 @@ cards with a stored row, and no main-feed listing carries those signals
   test (filter empties the feed → keeps loading → the match appears).
   The 3,000-card merge benchmark was a temporary test, not committed.
 
+
+## 2026-12-04 (3) — Performance batch (six items)
+
+User asked for app-wide latency work after the paging/filter batch. All
+six landed, one commit each: `76d8268` (worker), `5d035ae` (library),
+`58c6ac0` (novel reader), `87abd7a` (card cache), `d5ade76` (isolate
+merge + fonts). 570 tests; bench numbers in the commit bodies and
+`Docs/PERF_PLAN.md`.
+
+- **Downloads worker is event-driven-ish.** `DownloadsRepo.start()` arms
+  a self-scheduling loop: active interval 1 s while
+  `downloadsDao.byState('queued')` is non-empty, idle probe 30 s
+  otherwise; `wake()` (enqueue/resume) schedules immediately; `stop()`
+  cancels. Tests drive `tick()` directly and must not rely on loop
+  scheduling (`_loop` gates it). NEW queue-insert paths MUST call
+  `wake()` — the detail screen goes through `downloadsRepo.enqueue`.
+  Never reintroduce an always-on 1 s periodic timer (two DB queries + a
+  connectivity check per second, forever).
+- **`LibraryRepo.load()` is library-scoped.** Every chapter/link/tag read
+  joins `library`; the dated-chapter collection feeds the new-badge rule
+  in ONE pass (the completed sets exist only after the loop). Keep it —
+  the chapters table holds every card the feed ever materialized. Test:
+  'non-library series never leak into the counts'.
+- **Novel reader body is cached.** `_paragraphs` is split once in
+  `_open`; `_chapterBody()` returns a cached `Column` (key `novel-body`)
+  rebuilt only when the paragraph list INSTANCE or a style input
+  (family/size/line/color) changes. Scroll `setState`s must never
+  rebuild it — a new `TextSpan` marks every paragraph dirty (spans
+  compare by identity) and the old code re-split the text per tick. The
+  end-of-chapter button sits OUTSIDE the cached body. Test: 'novel body:
+  scrolling keeps the widget, fonts rebuild it'.
+- **Page merge runs off-thread.** `mergeGroupListsOffThread`
+  (`browse_merge_isolate.dart`) = `Isolate.run(mergeGroupLists)` on
+  device, INLINE when `Platform.environment['FLUTTER_TEST'] == 'true'`
+  (widget tests are FakeAsync). Results are copies — read the returned
+  list. `mergeGroupListsInIsolate` is the un-gated entry the equality
+  test uses. Never add heuristic pre-filters that could drop a real
+  merge (a duplicate card is a correctness bug here).
+- **Fonts are bundled.** Six Thai-capable families × 400/500/600/700 in
+  `app/assets/fonts/`, named
+  `<Family>-<Regular|Medium|SemiBold|Bold>.ttf` — google_fonts matches
+  the asset manifest by that SUFFIX and loads the bytes itself. Files
+  are sha256+length-verified against the package metadata (URL:
+  `https://fonts.gstatic.com/s/a/<sha256>.ttf`);
+  `test/fonts_assets_test.dart` pins every name. Add a family by
+  vendoring it the same way + extending that test. Latin-only families
+  stay runtime-fetched on purpose.
+- **Card measurement cache.** `ResultCard._introLinesFor` memoizes via an
+  `Expando` keyed by the SearchGroup instance (dies with the group) with
+  every measured input in the inner key — groups are MUTATED in place by
+  enrichment, so the instance alone is not enough. Chip-label widths have
+  their own bounded memo. Test: 'intro lines: cached across rebuilds,
+  recomputed when the card changes'.

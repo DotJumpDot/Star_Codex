@@ -112,6 +112,12 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
 
 ## Environment (this machine)
 
+- **Fonts are bundled** (`app/assets/fonts/`, 2026-12-04 perf batch): the six
+  Thai-capable picker families × 400/500/600/700, named
+  `<Family>-<Regular|Medium|SemiBold|Bold>.ttf`. google_fonts resolves an
+  asset by that filename SUFFIX — a renamed file silently falls back to a
+  runtime fetch. `test/fonts_assets_test.dart` pins the names; vendor a new
+  family the same way (see PLAN_NOTES 2026-12-04 (3)).
 - Flutter 3.47.7 stable at `C:\tools\flutter\bin` (on user PATH; in Git Bash
   `export PATH="/c/tools/flutter/bin:$PATH"`).
 - Android SDK at `%LOCALAPPDATA%\Android\Sdk` (platform 36, platform-tools,

@@ -1,10 +1,20 @@
 # Performance batch — plan (2026-12-04)
 
 A working plan (not a historical `Docs/Plan/` phase doc). Six items the
-user approved after the post-v1.9.1 paging batch. **Nothing here is
-implemented yet.** Each item ends in its own `Perf: …` checklist commit;
-this file is updated as investigation lands (see the revision log at the
-bottom).
+user approved after the post-v1.9.1 paging batch. **ALL SIX ARE
+IMPLEMENTED** (commits below); this file keeps the design + numbers.
+Each item ended in its own `Perf: …` checklist commit.
+
+| # | Item | Commit | Result |
+|---|---|---|---|
+| 1 | Download worker sleeps while idle | `76d8268` | 1 Hz loop → active 1 s / idle 30 s probe; wake on enqueue |
+| 2 | Library load reads only library series | `5d035ae` | 62k-row table: 110 ms → 5 ms per load, flat as it grows |
+| 3 | Novel reader body out of the scroll rebuild | `58c6ac0` | body widget cached; split once; one style per body |
+| 4 | Page merge off the UI isolate | `d5ade76` | `Isolate.run` merge (inline in tests), equality-tested |
+| 5 | Bundle the Thai fonts | `d5ade76` | 24 TTFs (6 families × 4 weights), 1.71 MB raw / 1.52 MB in-APK |
+| 6 | Card text measurement cache | `87abd7a` | per-group intro-line memo + label-width memo |
+
+Final gates: analyze clean, **570 tests green**.
 
 Claims are tagged **verified** (read in the code this session) or
 **to verify** (investigation pending). Line numbers refer to the state at
@@ -458,3 +468,17 @@ phone feel check handed to the user.
   - Item 6 — DESIGNED: full per-build work list confirmed; the existing
     card test pins the intro line count, so the cache must reproduce it
     exactly.
+- **v2 (2026-12-04)** — implemented, one commit per item (table at the
+  top). Deviations from the plan as written:
+  - Item 6 uses an `Expando` keyed by the group instance instead of
+    converting `ResultCard` to a StatefulWidget — same lifetime guarantee
+    with a much smaller diff; the memo key still includes every measured
+    input because enrichment MUTATES groups in place.
+  - Item 5's size estimate was too high: the six Thai families × four
+    weights measured 1.71 MB raw (1.52 MB compressed inside the APK).
+    Files are verified against google_fonts' own sha256+length metadata
+    and named `<Family>-<Regular|Medium|SemiBold|Bold>.ttf`; the
+    widget-suite "not found in the application assets" warnings are gone.
+  - Item 4's test gate uses `Platform.environment['FLUTTER_TEST']` and an
+    `mergeGroupListsInIsolate` entry point that a plain test calls
+    directly so the real isolate path is exercised.

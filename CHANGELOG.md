@@ -2,6 +2,25 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Perf: six-item performance batch (app-wide latency, not a
+  feature). (1) The downloads worker no longer runs a 1 s timer forever:
+  it sleeps on a 30 s probe while the queue is empty and wakes instantly
+  on enqueue/resume. (2) The Library tab reads only library series —
+  both chapter scans, all source links and all tags used to be
+  whole-table reads on every open: 110 ms → 5 ms at a 62k-row chapter
+  table, flat as it grows. (3) The novel reader no longer re-splits,
+  re-lays-out and re-resolves the font for every paragraph on every
+  scroll tick: the chapter body is split once and cached as a widget, so
+  scrolling only moves it (a font-size change still re-flows once).
+  (4) The browse page merge runs on a background isolate (inline inside
+  tests) — deep scrolling no longer hitches while pages merge. (5) The
+  six Thai-capable picker fonts ship bundled (24 TTFs, +1.5 MB APK), so
+  text never waits for a runtime font download nor re-flows after one.
+  (6) Browse cards cache their intro-line measurement (per group + every
+  input) instead of re-running text layout on every list emission during
+  the background backfill. 570 tests green, analyze clean; all four
+  suites' bench numbers are in the commits.
+
 - 2026-12-04 — Fix: Browse paging under filters + tag judging (user
   report: tags/checks for 18+/novel showed 5–6 titles and scrolling
   loaded nothing more — "it takes a min but still nothing coming" — plus

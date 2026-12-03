@@ -1,12 +1,25 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (post-v1.9.1 Browse paging + filter-judge fix
-> batch, UNRELEASED — awaiting the user's phone check; v1.9.1 itself is
-> live). Written originally 2026-10-17 when the folder was renamed
-> `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
+> Last updated 2026-12-04 (post-v1.9.1 work, UNRELEASED — awaiting the
+> user's phone check: the Browse paging + filter-judge fix batch AND the
+> six-item performance batch; v1.9.1 itself is live). Written originally
+> 2026-10-17 when the folder was renamed `C:\Code\Manga_Reader` →
+> `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **UNRELEASED performance batch (2026-12-04, 570 tests, analyze clean;
+  commits `76d8268`, `5d035ae`, `58c6ac0`, `87abd7a`, `d5ade76`).** Six
+  user-approved latency items — the download worker sleeps while the
+  queue is empty (1 s poll → 30 s probe, wake on enqueue); Library load
+  is library-scoped (110 ms → 5 ms at a 62k-row chapter table); the novel
+  reader caches its chapter body + splits once (scrolling no longer
+  re-lays-out every paragraph); the browse page merge runs on a
+  background isolate (inline in tests, equality-tested); the six
+  Thai-capable picker fonts ship bundled (+1.5 MB APK, no runtime fetch /
+  font-swap); browse cards cache their intro-line measurement. Invariants
+  in `PLAN_NOTES.md` 2026-12-04 (3); design + numbers in
+  `Docs/PERF_PLAN.md`. Not released; not yet on the user's phone.
 - **UNRELEASED post-v1.9.1 fix batch (2026-12-04, 564 tests, analyze
   clean).** User report: on the normal Browse feed, tags / "show only
   18+" + novel showed 5–6 titles and scrolling never added more ("takes
