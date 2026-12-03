@@ -2183,8 +2183,8 @@ whole batch; each unit lands as its own checklist commit):
    must be multi-select; a "hide 18+" checkbox (default OFF, placed above
    Status); and a title's type chip reads "Manhwa 18+" / "Novel 18+" when
    it is KNOWN to be adult — never guessed.
-7. Per-site research specs are kept in `Docs/Research/<site>.md` for
-   future sessions.
+7. Per-site research specs are kept in `Docs/Reseach/<site>.md` (the
+   user's folder spelling) for future sessions.
 
 ### Decisions
 
@@ -2278,3 +2278,61 @@ whole batch; each unit lands as its own checklist commit):
   of the detail screen have no source hero and keep the plain route.
 - **Sources seed.** New sources append to `_seededSources` with a db
   version bump (the v11/v13/v14 pattern) and ship enabled.
+
+### As built (all units landed 2026-12-03; commits 1573412…38c81d6)
+
+- **Tabs.** Final order as decided: Browse 0 · Mix 1 · 18+ 2 · Webtoon 3
+  · Bookstore 4 · Library 5 · History 6 · Offline 7 · Settings 8; db v15
+  seeds `webtoon`, v16 seeds the six bookstore rows (27 sources). The
+  main feed and the Library "normal" filter use `isNormalSource()` so the
+  single-tab universes never leak into them. Scope→controller lives in
+  `ui/browse/browse_scope_providers.dart` (the file was split out to keep
+  browse_controller.dart at its size limit); `_scoped()` mirrors the
+  older providers' settings wiring, and the Bookstore one reads
+  `mix_hide_yaoi` for its yaoi resolver.
+- **SessionCookies (new).** `core/net/session_cookies.dart`: a per-SITE
+  in-memory store, enrolled only by an adapter that needs it
+  (`kairew.com`; `readtoon.com` with the seed `rt_guest_mature=1`).
+  `SafeHttp` sends `Cookie` on the direct lane and the cronet/webview
+  lanes (merged with a relayed clearance cookie) and absorbs `Set-Cookie`
+  from both lanes. Matching is host-equal or dot-suffix; only
+  `name=value` is kept (attributes and Expires dates are filtered), a
+  value the server empties is dropped. Not a general cookie jar: every
+  non-enrolled host behaves exactly as before. This is what makes
+  kairew's `image5.kairew.com` pages loadable — the reader-page GET in
+  `pages()` creates the session grant, and the image pipeline's own
+  `getBytes` then carries the pair.
+- **JSON POST on the lanes (fix).** `_laneFetch` used to send
+  `body is String ? body : null`, so a Map body (nekopost/pengi/duckki/
+  chaply JSON POSTs) was silently dropped when the request was re-sent
+  on the cronet lane. It is now `jsonEncode`d exactly as dio would.
+- **Bookstore feed order.** kairew cards carry no update stamp (the site
+  has none), so with the default sort they would all sink under every
+  dated card. The Bookstore controller sets `fairUndated`: the repo
+  interleaves sources round-robin (both the onPartial and the normal
+  page path) and `sortGroups(undatedFollowNeighbours: true)` makes an
+  undated card borrow the nearest dated card's sort key — ORDERING only;
+  the card still shows no date and nothing is invented. All other tabs
+  keep the strict "unknown sinks" rule.
+- **Image hosts.** Image-class additions (4 concurrent / 200 ms):
+  `.pstatic.net` (webtoon), `image5.kairew.com`, `.nobuild.pro`,
+  `.pengi.co` (subdomains only), `cdn.duckki.net`,
+  `image.readrealm.co`, `.chaply.net`.
+- **readaivel is OUT.** Its reader requires a Cloudflare-Turnstile guest
+  session; a catalog that cannot open a chapter is worse than no
+  catalog. Recorded in `Docs/Reseach/readaivel.md` and STATE.md.
+- **Adapter deviations from the specs** (each re-probed live by the
+  worker): kairew chapters via `/search-episode?q=` because
+  `/episodes?page=` ignores paging; readtoon novel text is client-built
+  (same exchange as pages) not server HTML; chaply's `POST /api/search`
+  needs `sortBy:"latest_episode"` (the default order is not by update)
+  and a browser UA; webtoon search uses the two paginated search
+  sections (not the combined preview), date parsing has a local dotted
+  Thai-month table (`พ.ย.`/`ธ.ค.` …) because `core/utils/thai.dart`
+  `parseSiteDate` cannot parse those today (left as a shared-util fix for
+  later).
+- **Tests.** 546 total, analyze clean; new coverage: cookie store + both
+  lanes, JSON POST lane body, Bookstore feed order (round-robin +
+  neighbour key, and the main-tab control case), v15/v16 migrations,
+  scope/tab mapping, tag-cloud filter sheet, Hero pairing, backup
+  codec/repo/widget.

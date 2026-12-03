@@ -52,7 +52,15 @@ One app instead of seven websites — read like a site, cache like an app.
   the feed between ล่าสุด and ยอดนิยม (server-side popularity on the
   sites that support it); the same title on several sites merges into a
   single card (Thai title kept, original as subtitle). The Search Mix
-  tab adds 4 mixed-catalog sites and the Doujin page 5 more of its own
+  tab adds 4 mixed-catalog sites, the Doujin page 5 more of its own, the
+  **Webtoon tab** covers webtoons.com/th (free Originals + Canvas), and
+  the **Bookstore tab** puts six Thai coin-shop platforms in one feed
+  (kairew, readtoon, pengi, duckki, readrealm, chaply — free chapters
+  only, locked ones are never requested)
+- **Backup file** — export the library, favorites, categories, reading
+  history + progress and settings into ONE small JSON text file and
+  restore it on another phone; images and page lists are not included,
+  and an import merges (never deletes, never rolls progress back)
 - **Works offline** — airplane mode shows your visited series from the
   on-device catalog instead of a blank page, downloaded chapters read
   anywhere, and covers/last-update dates persist to disk
@@ -155,7 +163,7 @@ See [what changed in v1.8.1](https://github.com/DotJumpDot/Star_Codex/releases/t
 
 - **Flutter 3.47 / Dart** — Material 3, no codegen (plain classes, manual
   Riverpod providers)
-- **SQLite** (sqflite) — append-only migrations, currently v14
+- **SQLite** (sqflite) — append-only migrations, currently v16
 - **Image pipeline** — download → magic-byte validation → SHA-256 dedup →
   WebP q80 recompress (flutter_image_compress) → atomic write; hashing
   and oversized-strip slicing run on background threads/isolates so
@@ -163,7 +171,7 @@ See [what changed in v1.8.1](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **394 tests**, `flutter analyze` clean
+- **546 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 

@@ -1,15 +1,39 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-01 (v1.8.1 bug-fix release). Written
-> originally 2026-10-17 when the folder was renamed
-> `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
+> Last updated 2026-12-03 (Webtoon + Bookstore tabs, filters, backup,
+> cover transition — unreleased). Written originally 2026-10-17 when the
+> folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **The app is built, QA'd, and released.** All 11 plan phases completed
-  (2026-10-17), four user-driven UX rounds + the Doujin (18+) page
-  landed (2026-10-18/19), and **v1.0.0 → v1.8.1 are live on GitHub
-  Releases** (release-signed `StarCodex-<version>.apk`).
+- **v1.0.0 → v1.8.1 are live on GitHub Releases** (release-signed
+  `StarCodex-<version>.apk`). **Unreleased since v1.8.1 (2026-12-03)**:
+  the batch below — no release was requested yet.
+- **2026-12-03 batch (unreleased, db v16, 546 tests, analyze clean).**
+  User asked for: two new drawer tabs, a filter rework, a text backup
+  file, a cover transition, and Nekopost novel/AI coverage. All landed:
+  (1) **WEBTOON tab** — webtoons.com/th, free Originals + Canvas, own
+  feed/search/genre scope; (2) **Bookstore tab** — kairew, readtoon,
+  pengi, duckki, readrealm, chaply in one feed, FREE chapters only
+  (decision D — locked episodes are dropped and never requested), 18+
+  titles marked, yaoi filter shared with Mix; readaivel is deliberately
+  out (Turnstile-gated reader). Supporting infra: `SessionCookies`
+  (per-site anonymous cookie store in SafeHttp — kairew's episode images
+  need the session pair, readtoon's 18+ catalog the guest age cookie),
+  cronet lane now encodes JSON POST bodies, Bookstore feed interleaves
+  sources round-robin and sorts undated cards (kairew) inside their own
+  round; (3) **Browse filter sheet** — lazy tag cloud + tag search (the
+  open lag), multi-select Type, "ซ่อน 18+" / "ซ่อน AI" checkboxes, and
+  "Manhwa 18+ / Novel 18+ / … AI" type chips on cards; (4) **Nekopost**
+  feed now includes `/novel` (type n) and `/ai_project` (AI novels +
+  comics); (5) **backup file** — Settings → export/import ONE JSON text
+  file (library, favorites, categories, history + progress, settings; no
+  images), import merges and never deletes; (6) **cover→detail Hero**
+  transition (Library first, Browse for series already in the DB).
+  Research for every new site: `Docs/Reseach/` (per-site spec + captures
+  + `STATE.md` continuation note). Open: on-phone checks of the new tabs'
+  feel, kairew page images through the real session, pengi/duckki through
+  the WAF ladder (see `Docs/Reseach/STATE.md`).
 - **v1.8.0 (2026-11-30, tag v1.8.0): cold-start perf + UX polish.**
   Lazy tabs (a tab mounts on first visit and stays alive — at cold start
   only the main feed fires; before, all three Browse pages requested ~20

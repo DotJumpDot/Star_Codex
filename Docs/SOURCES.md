@@ -5,12 +5,15 @@ looks like, and what breaks on it. Everything here was probed against the
 live sites; when a site changes, update this file **and**
 [PLAN_NOTES.md](./PLAN_NOTES.md) in the same batch.
 
-20 sources are seeded and since db v9 (2026-10-23) **all 20 ship
+27 sources are seeded and since db v9 (2026-10-23) **all of them ship
 enabled** — the WAF ladder made the last two Cloudflare-blocked ones
-reachable. The Doujin (18+) page holds 5 of them, the Search Mix tab 4,
-and the main feed the other 11. Adult/mix sources never appear in the
-main feed and vice versa (`adultSourceIds` / `mixSourceIds` in
-`app/lib/data/sources/source_registry.dart`).
+reachable. Five universes (`app/lib/data/sources/source_registry.dart`):
+the main feed (11), the Search Mix tab (4), the Doujin 18+ page (5), the
+Webtoon tab (1: webtoons.com/th) and the Bookstore tab (6 coin shops,
+free chapters only) — db v15/v16 (2026-12-03). A source belongs to
+exactly one universe: the main feed walks `isNormalSource()`, which
+excludes every scoped id. Adult/mix/bookstore titles never appear in the
+main feed and vice versa.
 
 ## At a glance
 
@@ -36,6 +39,13 @@ main feed and vice versa (`adultSourceIds` / `mixSourceIds` in
 | doujin-lc.net | Doujin | Madara (classic) | ✅ | n/a | ✅ | cronet lane unlocks it (2026-10-23); enabled since db v9 |
 | miku-doujin.com | Doujin | custom one-shot | ✅ | n/a | ❌ | cronet lane unlocks it (2026-10-23); enabled since db v9 |
 | manghaha.com | Doujin | custom WP | ✅ | ✅ (relative stamps) | ✅ | added 2026-11-03; manhwa-heavy |
+| webtoons.com (th) | Webtoon | custom HTML | ✅ | ✅ (day schedule + Canvas) | ✅ | added 2026-12-03; free Originals + Canvas; Referer-only image CDN |
+| kairew.com | Bookstore | custom JSON+Inertia | ✅ | ✅ | ✅ | added 2026-12-03; free = `price_type:"free"`; episode images need the session cookies + reader-page grant |
+| readtoon.com | Bookstore | RSC flight + tRPC | ✅ | ✅ | ✅ | added 2026-12-03; free = `isPaid:false`; pages via a guest AES exchange; 18+ catalog behind the guest age cookie |
+| pengi.co | Bookstore | Nuxt (nuxtshop) | ✅ | ✅ | ✅ | added 2026-12-03; free = `sell:false`; Cloudflare-fronted (WAF ladder) |
+| duckki.net | Bookstore | Nuxt (nuxtshop) | ✅ | ✅ | ✅ | added 2026-12-03; same adapter as pengi |
+| readrealm.co | Bookstore | JSON API + RSC | ✅ | ✅ | ✅ | added 2026-12-03; free = `book_chapter_price:"0"` |
+| chaply.net | Bookstore | JSON API | ✅ | ✅ | ✅ | added 2026-12-03; free = `isFree`; novels are font-ciphered (PUA table ported) |
 
 "Grid feed" = whether the site renders a server-side recent-updates grid
 that the v1.3.0 grid-head feed can read for exact order + live relative
@@ -388,6 +398,91 @@ WordPress with a fully custom "inz" theme:
   `#manga-content img.lazy[data-src]` inline, so the detail reports
   exactly one chapter whose URL is the series URL. Tags come from
   `a[href*="/genre/"]`.
+
+## The Webtoon tab — webtoons.com/th (2026-12-03)
+
+`app/lib/data/sources/webtoon/` (`webtoon_source.dart`,
+`webtoon_parse.dart`; spec `Docs/Reseach/webtoons.md`). Scope
+`webtoon`, one source, no novels, no coin shop on the Thai section.
+
+- **Feed** = the day's Originals schedule (`/th/originals/<day>`) plus
+  the Canvas update list (`/th/canvas/list?genreTab=ALL&sortOrder=UPDATE`)
+  — the site's own update order; `popular` switches to `sortOrder=MANA`.
+  There is no global update-sorted page, hence the two-part page 1.
+- **Search** = `/th/search/originals` + `/th/search/canvas` (separate
+  paginated sections, merged originals-first). **Genres** = the
+  Originals nav (15 codes, terms `o:<code>`) + the Canvas tabs (26,
+  terms `c:<TAB>`); the site ignores `?page=` on genre lists, so pages
+  2+ come back empty by design.
+- **Chapters** = the series page's list, 10 per page via `div.paginate`;
+  deduped by URL (Canvas can repeat/skip episode numbers). Detail costs
+  one request per 10 chapters — uncapped for very long Canvas runs.
+- **Viewer images** = `div#_imageList img._images[data-url]`; the CDN
+  (`webtoon-phinf.pstatic.net`) answers **403 without
+  `Referer: https://www.webtoons.com/`** — `imageReferer` is set and
+  `.pstatic.net` is image-class in the RateLimiter.
+- **Adult marker** = `data-title-unsuitable-for-children="true"`
+  (Canvas); Originals observed always false.
+
+## The Bookstore tab — six coin shops (2026-12-03)
+
+Scope `bookstore`. Webtoons + novels in one feed, normal + 18+ side by
+side, **FREE chapters only** (decision D, PLAN_NOTES 2026-10-23): every
+adapter drops locked/coin episodes from the chapter list and never
+requests one. Per-site specs and captures: `Docs/Reseach/` + its
+`STATE.md` hand-off table. Yaoi is filtered by default (the Mix setting
+`mix_hide_yaoi`, label now covers both tabs). Adult titles must set
+`SourceSeries.isAdult` and/or add an `18+` tag so the hide-18+/type
+chips work.
+
+- **kairew.com** — `app/lib/data/sources/kairew/`: Laravel + Inertia.
+  Feed/search/genres = anonymous JSON (`/api/search/books/all`, opaque
+  `snapshot` token, restart once on 409 `SNAPSHOT_EXPIRED`); chapters =
+  `/api/books/{id}/search-episode?q=` (the `episodes?page=` param is
+  ignored by the site); free = `price_type == "free"`. **Episode images
+  need more than a Referer**: the host `image5.kairew.com` requires the
+  session cookie pair AND a grant created by loading the reader page —
+  `pages()` loads it; `SessionCookies.enable('kairew.com')` makes
+  SafeHttp keep the pair and send it to the image host (see PLAN_NOTES
+  2026-12-03). Covers need only the Referer.
+- **readtoon.com** — RSC flight parsers + a guest tRPC exchange
+  (`readtoon_reader.dart`, `readtoon_crypto.dart`): comic pages are
+  AES-encrypted per chapter; the exchange is what the site's own reader
+  runs, live-verified. Novels return `result.text` from the same
+  exchange. free = `isPaid == false`. 18+ catalog = the guest age cookie
+  `rt_guest_mature=1` (seeded into SessionCookies by the adapter).
+  Image hosts `w./wd.nobuild.pro` 403 without the site Referer.
+- **pengi.co / duckki.net** — one Nuxt adapter
+  (`sources/nuxtshop/`, `configs.dart`): `POST
+  /api/frontend/project/search` with `sort:"updated"`, free =
+  `sell:false`, adult = `nsfw`. Both APIs and their image hosts answer
+  403 to plain curl → they ride the WAF ladder; the cronet lane now
+  encodes JSON POST bodies (a Map body used to be dropped there).
+- **readrealm.co** — `api.readrealm.co` (`getSearchBook` per type +
+  `getComicsUpdate`/`getNovelsUpdate` stamp windows merged by id),
+  free = `book_chapter_price == "0"`, adult = `book_rating == "NC"`;
+  comic page URLs and novel text come from the RSC flight. Images on
+  `image.readrealm.co` need no headers.
+- **chaply.net** — `api.chaply.net/api`, `POST /api/search` with
+  `sortBy:"latest_episode"` (the default order is NOT by update), free =
+  `isFree`, adult = `contentRating != NORMAL`, needs a browser UA
+  (SafeHttp's default). Novels are font-ciphered: `chaply_font.dart`
+  maps the 53 PUA codepoints recovered from the site font; unmapped
+  codepoints pass through unchanged (never invented).
+- **readaivel.com — not included.** Its reader needs a Cloudflare
+  Turnstile guest session (`Docs/Reseach/readaivel.md`); listing titles
+  but failing every page open is worse than leaving it out.
+
+### Feed order in the Bookstore tab
+
+Five of the six sites date their cards; kairew does not (its listing is
+just the site's update order). With the default sort (latest update
+first) every kairew card would sink under every dated card, so the
+Bookstore controller sets `fairUndated`: the repo interleaves the
+sources round-robin and `sortGroups(undatedFollowNeighbours: true)` lets
+an undated card borrow the nearest dated card's key for ORDERING only —
+the card still shows no date, no stamp is invented. The other tabs
+keep the strict "unknown sinks" rule.
 
 ## Cloudflare blocks → the WAF ladder (2026-10-23)
 

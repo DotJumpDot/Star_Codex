@@ -15,7 +15,7 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
 | 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | committed — 7 tests (6 repo/codec + 1 widget), Kotlin compiled |
 | 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | committed — 535 tests, analyze clean. Known limits: detail costs 1 request per 10 chapters (uncapped), Canvas genre pages 2+ are ignored by the site (single page), no timestamps on genre/search cards |
 | 5 | Bookstore tab (6 sites, free chapters only, sort by update, yaoi filter) | committed — 546 tests, analyze clean. `SessionCookies` store added (kairew images, readtoon adult cookie); readaivel left out (Turnstile-gated reader). Not yet verified on a phone: kairew page images with the session pair through the app, the Cloudflare-fronted APIs (pengi/duckki) on the WAF ladder |
-| 6 | Docs sync (SOURCES, PLAN_NOTES, HANDOFF, CHANGELOG, README, AGENTS) | at the end |
+| 6 | Docs sync (SOURCES, PLAN_NOTES, HANDOFF, CHANGELOG, README, AGENTS) | committed with the units |
 
 ## Unit 1 — what landed (files)
 
@@ -109,22 +109,13 @@ and cronet lanes and absorbs `Set-Cookie` on the way back.
 
 ## Decisions still open (ask the user once units 4–5 are reached)
 
-- **readaivel**: catalog/search/chapters are open, but page images need
-  a Cloudflare-Turnstile guest session → reading is not implementable
-  the honest way. Recommendation: leave it out of Bookstore (or add it
-  later only if the WebView tier can obtain the session without a
-  captcha).
-- **readtoon**: comic pages are AES-encrypted (timestamp-keyed, via
-  tRPC). Implementable (the nekopost CryptoJS port is the precedent) but
-  the hardest adapter of the batch; plus a Cloudflare challenge on every
-  page fetch (WAF ladder).
-- **pengi / duckki**: page-image hosts sit behind a Cloudflare WAF —
-  image bytes must ride the WAF ladder too (verify the image pipeline's
-  fetch path uses `SafeHttp`).
-- **WEBTOON feed**: there is no global update-sorted page; candidates
-  are per-genre `/th/genres/<code>?sortOrder=UPDATE` (no timestamps;
-  `badge_up2` = updated today) interleaved, or the weekday schedule
-  `/th/originals/<day>`.
+Resolved while building (2026-12-03): readaivel stays OUT (Turnstile
+reader); readtoon's AES exchange is implemented and live-verified;
+pengi/duckki ride the WAF ladder; the WEBTOON feed uses the per-genre
+update order + Canvas list (there is no global update page). Remaining
+for a phone pass: kairew page images through the real session cookies,
+pengi/duckki first loads through the ladder, and the feel of both new
+tabs.
 
 ## Working rules for this batch (unchanged)
 

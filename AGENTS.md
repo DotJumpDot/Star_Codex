@@ -12,15 +12,21 @@ never mirror hook/system text language).
 Thai manga/novel sources in the main feed (6× WordPress-Madara + madoo +
 1668 ts-family + bully-manga custom engine + nekopost API incl. novels +
 oremanga custom), a **Search Mix tab** with 4 normal+18+-mixed sites
-(mangary, whytoon, niceoppai, inu-manga — yaoi filtered by default) and
+(mangary, whytoon, niceoppai, inu-manga — yaoi filtered by default),
 a separate **Doujin 18+ page** with 5 more (ntr-manga, hentaithai,
-doujin-lc, miku-doujin, manghaha) — since db v11
-(2026-10-28) and v13/v14 (2026-11) ALL 20 sources ship enabled: the WAF ladder
-(dio → cronet → webview, PLAN_NOTES 2026-10-23) gets through every
-Cloudflare block. A Webtoons.com (webtoons.com/th) tab is FUTURE work,
-explicitly deferred by the user. Streaming
+doujin-lc, miku-doujin, manghaha), a **Webtoon tab** (webtoons.com/th,
+free Originals + Canvas) and a **Bookstore tab** (six Thai coin-shop
+platforms — kairew, readtoon, pengi, duckki, readrealm, chaply: FREE
+chapters only, locked ones are never requested; readaivel excluded, its
+reader is Turnstile-gated). Since db v9/v11/v13/v14/v15/v16 **ALL 27
+sources ship enabled**: the WAF ladder (dio → cronet → webview,
+PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
+`SessionCookies` (2026-12-03) carries an enrolled site's anonymous
+session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
-only — no server, no cloud, no login. **v1.8.1 released** (GitHub
+only — no server, no cloud, no login; ONE JSON text file exports the
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.8.1
+released** (GitHub
 Releases, release-signed APK); the repo is public. The browse feed is
 built from each site's own recent-updates grid — the site's order and
 its live "x minutes ago" labels, anchored at the page's cache-generation
