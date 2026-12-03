@@ -2373,7 +2373,7 @@ whole batch; each unit lands as its own checklist commit):
   every child positioned the Stack takes the body's full size. Verified
   on-device via the VM service render tree — viewport `411.4×914.3`,
   clip full height (was `411.4×99.8`). The chapter then opens with
-  ~2.5 blank lines between the bar and the first word (the bar is an
+  ~1.5 blank lines between the bar and the first word (the bar is an
   overlay; the old 60 px padding put line 1 underneath it — user
   follow-up), and scrolls exactly as before.
 - **pengi/duckki readers are client-rendered.** Their `/read/<uid>`
@@ -2407,6 +2407,13 @@ whole batch; each unit lands as its own checklist commit):
   including each image download — hundreds of logcat writes per scroll
   in debug builds. Removed; failure diagnostics (`source test failed:`)
   stay.
+- **Novel appearance settings are novel-only (2026-12-04).** The novel
+  drawer stores `novel_font` (family id from `starFonts`),
+  `novel_fg_color` / `novel_bg_color` (ARGB ints), plus the existing
+  `novel_font_size`, `novel_line_height`, `novel_bg_opacity`; the image
+  readers and the app theme never read them. Color defaults come from
+  the legacy `novel_theme` presets (light/sepia/dark) — the preset
+  control was replaced by the explicit swatches.
 - **Tests.** 555 total, analyze clean; added: novel resolves text reader
   under image overrides, coin-shop card prefers the stored free count
   (and a normal source keeps its listing hint), per-source chapter

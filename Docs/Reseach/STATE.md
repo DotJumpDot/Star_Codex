@@ -195,7 +195,9 @@ The user's v1.9.0 reports, reproduced on the emulator:
    auto/novel and shows the effective mode; the top bar is Positioned
    (viewport 411.4×914.3); a text-less chapter with page images hands to
    the image reader (duckki serves some novels as image pages); the
-   chapter opens with ~2.5 blank lines between the bar and line 1.
+   chapter opens with ~1.5 blank lines between the bar and line 1; the
+   drawer carries novel-only font picker + text/background color
+   swatches (`novel_font`, `novel_fg_color`, `novel_bg_color`).
 2. **pengi/duckki chapters always error.** Their `/read/<uid>` raw HTML
    is an empty Nuxt shell (`readerPage=0 lazy=0 prose=0`, Nuxt payload
    without page URLs). The research captures were Playwright

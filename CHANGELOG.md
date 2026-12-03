@@ -2,6 +2,15 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Feature: novel-reader appearance panel. The right-hand
+  drawer (novel chapters only) now carries: a **font picker**
+  (`novel_font`), **text color** and **background color** swatches
+  (`novel_fg_color` / `novel_bg_color`, defaulting from the old
+  light/sepia/dark presets), plus font size, line height and background
+  opacity. None of it touches the image readers or the app theme. The
+  chapter also opens with ~1.5 blank lines between the top bar and the
+  first word (down from 2.5 per user feedback). 555 tests green,
+  analyze clean.
 - 2026-12-04 — Fix: post-v1.9.0 reports. (1) **Novels are readable
   again** — a per-series "paged"/"webtoon" choice (or a global default)
   routed a text chapter into the image reader, whose `pages()` call

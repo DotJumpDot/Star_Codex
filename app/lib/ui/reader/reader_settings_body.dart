@@ -1,21 +1,46 @@
 import 'package:flutter/material.dart';
 
 import '../../core/i18n/i18n.dart';
+import '../../core/theme/app_fonts.dart';
 import 'reader_crop.dart';
 
 /// Novel reader themes (doc 11 B): ขาว / น้ำตาลเหลือง (sepia) / ดำ. The
 /// background color is further scaled by the `novel_bg_opacity` setting.
+/// Since 2026-12-04 the novel reader also stores explicit
+/// `novel_bg_color` / `novel_fg_color` values; these presets are only
+/// their defaults.
 const novelThemes = <String, ({Color bg, Color fg})>{
   'light': (bg: Colors.white, fg: Color(0xFF1A1B1F)),
   'sepia': (bg: Color(0xFFF5EDDC), fg: Color(0xFF5B4636)),
   'dark': (bg: Colors.black, fg: Color(0xFFE4E2E6)),
 };
 
+/// Novel-reader background swatches (user request 2026-12-04).
+const novelBgSwatches = <Color>[
+  Color(0xFF000000),
+  Color(0xFF151515),
+  Color(0xFF2A2A2A),
+  Color(0xFFFFFFFF),
+  Color(0xFFF5EDDC),
+  Color(0xFFE7EFE3),
+];
+
+/// Novel-reader text-color swatches.
+const novelFgSwatches = <Color>[
+  Color(0xFFE4E2E6),
+  Color(0xFFBDBDBD),
+  Color(0xFF000000),
+  Color(0xFF5B4636),
+  Color(0xFF1E3A5F),
+  Color(0xFF7B2D26),
+];
+
 /// Reader settings panel (doc 10 §6 + doc 11), rendered inside the
 /// right-hand control drawer:
 /// - shared: reader-mode override (persisted per series), prefetch ahead,
 ///   keep-screen-on, auto-next (gates the drag-to-continue pull), RTL
-/// - novel only: font size, line height, theme, background opacity
+/// - novel only: font family, font size, line height, text color,
+///   background color, background opacity
 class ReaderSettingsBody extends StatefulWidget {
   const ReaderSettingsBody({
     super.key,
@@ -30,6 +55,9 @@ class ReaderSettingsBody extends StatefulWidget {
     this.fontSize = 18,
     this.lineHeight = 1.7,
     this.novelTheme = 'dark',
+    this.fontId = 'sarabun',
+    this.bgColor = const Color(0xFF000000),
+    this.fgColor = const Color(0xFFE4E2E6),
     this.bgOpacity = 1.0,
     this.onNovelChanged,
     this.crop,
@@ -53,8 +81,18 @@ class ReaderSettingsBody extends StatefulWidget {
   final int fontSize;
   final double lineHeight;
   final String novelTheme;
+  final String fontId;
+  final Color bgColor;
+  final Color fgColor;
   final double bgOpacity;
-  final void Function(int font, double line, String theme, double opacity)?
+  final void Function(
+    int font,
+    double line,
+    String fontId,
+    Color bg,
+    Color fg,
+    double opacity,
+  )?
   onNovelChanged;
 
   /// Webtoon-only screen-crop controls (letterboxed chapters). Non-null
@@ -75,7 +113,9 @@ class _ReaderSettingsBodyState extends State<ReaderSettingsBody> {
   late bool rtlValue = widget.rtl;
   late int font = widget.fontSize;
   late double leading = widget.lineHeight;
-  late String theme = widget.novelTheme;
+  late String fontId = widget.fontId;
+  late Color bg = widget.bgColor;
+  late Color fg = widget.fgColor;
   late double opacity = widget.bgOpacity;
   String? mode;
 
@@ -258,6 +298,13 @@ class _ReaderSettingsBodyState extends State<ReaderSettingsBody> {
           const Divider(),
           ListTile(
             dense: true,
+            title: Text(t(context, 'reader.novel.font_family')),
+            subtitle: Text(fontById(fontId).name),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickNovelFont(context),
+          ),
+          ListTile(
+            dense: true,
             title: Text(t(context, 'reader.novel.font')),
             subtitle: Slider(
               min: 14,
@@ -271,6 +318,24 @@ class _ReaderSettingsBodyState extends State<ReaderSettingsBody> {
               },
             ),
             trailing: Text('$font'),
+          ),
+          _NovelColorRow(
+            label: t(context, 'reader.novel.text_color'),
+            colors: novelFgSwatches,
+            selected: fg,
+            onPick: (c) {
+              setState(() => fg = c);
+              _novelChanged();
+            },
+          ),
+          _NovelColorRow(
+            label: t(context, 'reader.novel.bg_color'),
+            colors: novelBgSwatches,
+            selected: bg,
+            onPick: (c) {
+              setState(() => bg = c);
+              _novelChanged();
+            },
           ),
           ListTile(
             dense: true,
@@ -304,37 +369,113 @@ class _ReaderSettingsBodyState extends State<ReaderSettingsBody> {
             ),
             trailing: Text('${(opacity * 100).round()}%'),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                Text(
-                  t(context, 'reader.novel.theme'),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                const Spacer(),
-                SegmentedButton<String>(
-                  segments: [
-                    for (final tKey in const ['light', 'sepia', 'dark'])
-                      ButtonSegment(
-                        value: tKey,
-                        label: Text(t(context, 'reader.novel.$tKey')),
-                      ),
-                  ],
-                  selected: {theme},
-                  onSelectionChanged: (v) {
-                    setState(() => theme = v.first);
-                    _novelChanged();
-                  },
-                ),
-              ],
-            ),
-          ),
         ],
       ],
     );
   }
 
+  /// Novel-only font picker (user request 2026-12-04): the family is
+  /// stored as `novel_font` and applied by the novel reader only.
+  Future<void> _pickNovelFont(BuildContext context) async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(t(dialogContext, 'reader.novel.font_family')),
+        children: [
+          for (final f in starFonts)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, f.id),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      f.name,
+                      style: fontPreviewStyle(
+                        f,
+                        Theme.of(dialogContext).textTheme.titleMedium!,
+                      ),
+                    ),
+                  ),
+                  if (f.id == fontId)
+                    Icon(Icons.check,
+                        color: Theme.of(dialogContext).colorScheme.primary),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    setState(() => fontId = picked);
+    _novelChanged();
+  }
+
   void _novelChanged() =>
-      widget.onNovelChanged?.call(font, leading, theme, opacity);
+      widget.onNovelChanged?.call(font, leading, fontId, bg, fg, opacity);
+}
+
+/// One labelled row of color swatches for the novel reader (text color /
+/// background color). Tapping a swatch picks it immediately.
+class _NovelColorRow extends StatelessWidget {
+  const _NovelColorRow({
+    required this.label,
+    required this.colors,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final String label;
+  final List<Color> colors;
+  final Color selected;
+  final ValueChanged<Color> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              for (final c in colors)
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => onPick(c),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c,
+                      border: Border.all(
+                        color: c.toARGB32() == selected.toARGB32()
+                            ? scheme.primary
+                            : scheme.outlineVariant,
+                        width: c.toARGB32() == selected.toARGB32() ? 3 : 1,
+                      ),
+                    ),
+                    child: c.toARGB32() == selected.toARGB32()
+                        ? Icon(
+                            Icons.check,
+                            size: 16,
+                            color: ThemeData.estimateBrightnessForColor(c) ==
+                                    Brightness.dark
+                                ? Colors.white
+                                : Colors.black,
+                          )
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

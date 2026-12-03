@@ -90,11 +90,26 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
       ref.read(settingsProvider).getDouble('novel_bg_opacity', 1.0);
   bool get _autoNext =>
       ref.read(settingsProvider).getBool('reader_auto_next', true);
-  String get _uiFontFamily =>
-      fontById(ref.read(settingsProvider).get('ui_font', 'sarabun')).family;
 
-  ({Color bg, Color fg}) get _colors =>
-      novelThemes[_theme] ?? novelThemes['dark']!;
+  /// Novel-only font family (user request 2026-12-04) — falls back to the
+  /// app's UI font until the reader's own picker is used.
+  String get _fontId {
+    final settings = ref.read(settingsProvider);
+    return settings.get('novel_font', settings.get('ui_font', 'sarabun'));
+  }
+
+  String get _uiFontFamily => fontById(_fontId).family;
+
+  /// Novel-only colors: explicit `novel_bg_color` / `novel_fg_color`,
+  /// defaulting to the stored theme preset (dark/light/sepia).
+  ({Color bg, Color fg}) get _colors {
+    final base = novelThemes[_theme] ?? novelThemes['dark']!;
+    final settings = ref.read(settingsProvider);
+    return (
+      bg: Color(settings.getInt('novel_bg_color', base.bg.toARGB32())),
+      fg: Color(settings.getInt('novel_fg_color', base.fg.toARGB32())),
+    );
+  }
 
   @override
   void initState() {
@@ -423,7 +438,7 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
                     },
                     child: SingleChildScrollView(
                       controller: _scroll,
-                      // Leave ~2.5 blank lines between the floating top
+                      // Leave ~1.5 blank lines between the floating top
                       // bar and the first word: the bar is an overlay
                       // (SafeArea + one row ≈ 76), so the old fixed 60
                       // put the first line underneath it and the chapter
@@ -434,7 +449,7 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
                         20,
                         MediaQuery.of(context).padding.top +
                             76 +
-                            _fontSize * _lineHeight * 2.5,
+                            _fontSize * _lineHeight * 1.5,
                         20,
                         40,
                       ),
@@ -582,12 +597,16 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
         novel: true,
         fontSize: _fontSize,
         lineHeight: _lineHeight,
-        novelTheme: _theme,
+        fontId: fontById(_fontId).id,
+        bgColor: _colors.bg,
+        fgColor: _colors.fg,
         bgOpacity: _bgOpacity,
-        onNovelChanged: (font, line, theme, opacity) {
+        onNovelChanged: (font, line, fontId, bgColor, fgColor, opacity) {
           controller.set('novel_font_size', '$font');
           controller.set('novel_line_height', line.toString());
-          controller.set('novel_theme', theme);
+          controller.set('novel_font', fontId);
+          controller.set('novel_bg_color', '${bgColor.toARGB32()}');
+          controller.set('novel_fg_color', '${fgColor.toARGB32()}');
           controller.set('novel_bg_opacity', opacity.toString());
           setState(() {});
         },
