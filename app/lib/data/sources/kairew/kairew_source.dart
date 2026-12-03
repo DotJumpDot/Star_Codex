@@ -69,8 +69,15 @@ class KairewSource implements Source {
   String? get imageReferer => referer;
   @override
   bool get supportsNovels => true;
+
+  /// TRUE even though the URLs themselves never change: the reader-page
+  /// GET inside `pages()` is what creates the image session grant. With
+  /// cached page rows and a fresh process (empty cookie jar) the reader
+  /// would otherwise skip `pages()`, send no cookies and get 403 on
+  /// every image — so the list is re-resolved on every open, exactly
+  /// like a signed-URL source.
   @override
-  bool get pageUrlsExpire => false;
+  bool get pageUrlsExpire => true;
 
   @override
   Future<List<SourceSeries>> latest({

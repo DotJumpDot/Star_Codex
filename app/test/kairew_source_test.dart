@@ -171,6 +171,18 @@ void main() {
       source = KairewSource(api.http());
     });
 
+    test('metadata: session-cookie site, image referer, page re-resolve',
+        () {
+      expect(source.id, 'kairew');
+      expect(source.imageReferer, 'https://kairew.com/');
+      expect(
+        source.pageUrlsExpire,
+        isTrue,
+        reason: 'pages() is the reader-page GET that creates the image '
+            'session grant — it must run on every open, not only the first',
+      );
+    });
+
     test('latest: update section with eighteen_mode and the real card fields',
         () async {
       final items = await source.latest();
