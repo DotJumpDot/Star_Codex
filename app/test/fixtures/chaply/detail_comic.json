@@ -1,0 +1,56 @@
+{
+ "success": true,
+ "data": {
+  "id": "cml3o2t5l111o6kqyewuptc89",
+  "title": "เทพมาร",
+  "slug": "thedemongod",
+  "shortDescription": "เรื่องสุดดัง จากนิยายของ\"หวงอี้\"นำมาทำเป็นมังฮวา",
+  "description": "<p>เด็กหนึ่งร้อยคนที่ถูกขังอยู่ในนรกเขาฮยองซานที่ผู้หยั่งรู้กลไกสวรรค์สร้างขึ้นมา</p><p>แต่คนที่รอดออกมากลับได้มีแค่ 'ดันฮยองอู' เพียงคนเดียวเท่านั้น</p><p>โดยที่เขาได้รับค่าตอบแทนเป็นการกุมพลังที่คู่ควรที่ถูกเรียกว่า “เทพมาร” ไว้ในมือ แต่…</p><p>โลกใบนี้มันช่างเป็นสิ่งที่ไม่คุ้นตา และกฎเกณฑ์ต่างๆก็ไม่อาจทำความเข้าใจได้</p><p>เพราะงั้นเขาเลยไปเป็นผู้คุ้มกันของสำนักคุ้มกันฮานัม</p>",
+  "categories": [
+   {
+    "id": "cmbr83nn300030wgo4hkljcns",
+    "name": "แอกชัน",
+    "slug": "action"
+   },
+   {
+    "id": "cmbr83paf000c0wgoq474k8xj",
+    "name": "กำลังภายใน",
+    "slug": "martial-arts"
+   }
+  ],
+  "type": "COMICS",
+  "contentStatus": "ONGOING",
+  "contentRating": "NORMAL",
+  "contentKind": "LICENSE",
+  "coverUrl": "https://img1.chaply.net/media/2026/02/01/9f5c22cc-8386-4f9d-a637-bc7390bda49e_thumbnail.jpg",
+  "authorBy": null,
+  "translateBy": null,
+  "tags": [],
+  "totalView": "54102",
+  "totalEpisode": "59",
+  "totalComment": "9",
+  "totalFavorite": "234",
+  "funRatingAvg": 3.7475,
+  "funRatingLow": 0,
+  "funRatingMid": 6,
+  "funRatingHigh": 2,
+  "user": {
+   "id": "cmhroe34i05aw6kaomi3dcuni",
+   "username": "TheOwlOne",
+   "displayName": "ฮูกๆ",
+   "image": null
+  },
+  "lastEpisodeAt": "2026-11-28T03:20:34.571Z",
+  "lastEpisode": {
+   "title": "ตอนที่ 59",
+   "slug": "ตอนที่-59",
+   "createdAt": "2026-11-28T03:20:34.571Z"
+  },
+  "firstEpisode": {
+   "title": "ตอนที่ 1",
+   "slug": "ตอนที่-1",
+   "isFree": true
+  }
+ },
+ "message": ""
+}

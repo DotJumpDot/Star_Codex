@@ -1,0 +1,41 @@
+{
+ "book_subject": "ลูกเขยอันดับหนึ่ง",
+ "book_type": "novel",
+ "book_ID": "EpMXA9DOaA7VOVdkZoKe",
+ "book_cover": {
+  "fileId": "4_z63afc54ea6ebb76d8db2041c_f1185a759d1011664_d20260821_m132932_c003_v0312045_t0039_u01787318972140",
+  "fileName": "novels-cover/df99b8b6-c9c5-4aed-929f-bc2fb49c25d9.webp"
+ },
+ "book_status": false,
+ "book_rating": "NC",
+ "book_content_type": "translate",
+ "book_category": {
+  "category_main": "20",
+  "category_secondary": "17"
+ },
+ "book_tag": [],
+ "book_writer": {
+  "username": "116986689640188866662",
+  "profile_picture": {
+   "fileId": "4_z63afc54ea6ebb76d8db2041c_f10194bd7e1dab1b0_d20250421_m115912_c003_v0312017_t0023_u01745236752476",
+   "fileName": "profile-picture/f87e9b3f-cb46-43be-b2ea-47e74e8d528d.webp"
+  },
+  "profile_name": "langaman24",
+  "user_followers": 16,
+  "writer_account_activate": true,
+  "writer_reg": true,
+  "writer_level": "REG_NO_VERIFIED"
+ },
+ "book_details": "<p style=\"text-align:center;\"><span style=\"color:rgb(0,0,0);\">คำเตือนสำหรับผู้อ่าน&nbsp;</span></p><p><span style=\"color:rgb(0,0,0);\">นิยายเรื่องนี้มีเนื้อหาอีโรติก คำหยาบคาย และฉากทางเพศที่ โจ่งแจ้ง อาจไม่เหมาะสมสำหรับผู้อ่านบางท่าน รวมทั้งมีประเด็นอ่อนไหวเช่น การยั่วยุทางเพศ การแสดงออกทางร่างกายอย่างละเอียด และการใช้ภาษาที่รุนแรง เนื้อหานี้จัดทำเพื่อผู้อ่านที่มีอายุ 18 ปีขึ้นไป เหตุการณ์และตัวละครทั้งหมดเป็นเรื่องสมมติ มิได้มีเจตนาส่งเสริมความรุนแรง การล่วงละเมิด หรือพฤติกรรมผิดกฎหมายใดๆ โปรดใช้วิจารณญาณในการอ่าน และข้ามตอนหากรู้สึกไม่สบายใจ</span></p>",
+ "book_synopsis": "เกิดใหม่คราวนี้ ฉู่ฝานกลายมาเป็นลูกเขยของเลขาธิการพรรคประจำเมือง ภรรยาเป็นถึงหัวหน้าทีมสืบสวน สาวสวยผู้เย็นชาและไร้อารมณ์ความรู้สึก",
+ "book_views": 2176,
+ "book_like": 4,
+ "book_chapter_count": 48,
+ "book_first_chapter": "b9ky13JezExN6GVm850g",
+ "book_chapter_last_update": "2026-12-03T12:34:27.520Z",
+ "book_publish": true,
+ "book_lock": false,
+ "book_lc_data": {
+  "status": "UNLIC"
+ }
+}

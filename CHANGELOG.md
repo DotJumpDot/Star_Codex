@@ -2,6 +2,14 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Feature: site adapters for the Webtoon and Bookstore tabs
+  (written and tested, not yet reachable from the UI — the tabs land in
+  the next commits). `webtoon` (webtoons.com/th), `kairew`, `readtoon`,
+  `pengi` + `duckki` (one Nuxt adapter, two configs), `readrealm`,
+  `chaply`. Every coin-shop adapter keeps FREE chapters only and never
+  requests a locked one; each marks its adult titles so the hide-18+
+  filter and the "… 18+" type chips work there too. 120 adapter tests on
+  captured pages/API answers.
 - 2026-12-03 — Feature: backup file (export/import). Settings → สำรองและ
   กู้คืนข้อมูล writes ONE small JSON text file with the library, the
   favorite ladder, categories, tags, every chapter that has reading

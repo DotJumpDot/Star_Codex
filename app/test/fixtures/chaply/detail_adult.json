@@ -1,0 +1,56 @@
+{
+ "success": true,
+ "data": {
+  "id": "cmx6a76qb1hfkt5uknx3lrt1h",
+  "title": "รูเดียวเสียวทั้งหมู่บ้าน",
+  "slug": "รูเดียวเสียวทั้งหมู่บ้าน",
+  "shortDescription": "อีมินฮาจำใจกลับบ้านเกิดเพราะค่าครองชีพในโซลสูงและหางานยาก ก่อนเริ่มงานพาร์ตไทม์สุดแปลกและวาบหวามที่ร้านชำไกลบ้านตามคำแนะนำของเพื่อน…",
+  "description": "<p>อีมินฮา หญิงสาวจากหมู่บ้านชนบทที่เดินทางเข้าสู่กรุงโซลด้วยความตั้งใจว่า ต่อให้ตายก็ขอฝังกระดูกไว้ที่โซล แต่ด้วยค่าครองชีพที่พุ่งสูงขึ้นและปัญหาการหางาน ทำให้เธอจำใจต้องกลับมายังบ้านเกิดอีกครั้ง ด้วยความกลัวว่าจะบังเอิญเจอคนรู้จัก เธอจึงเริ่มทำงานพาร์ตไทม์ที่ทั้งแปลกประหลาดและชวนวาบหวาม ณ ‘ร้านขายของชำ’ ที่อยู่ห่างจากบ้าน ตามคำแนะนำของเยจิน เพื่อนของเธอ เรื่องราวจึงเริ่มต้นขึ้น…</p>",
+  "categories": [
+   {
+    "id": "cminxxbaq0hfx6kgkmmyinmab",
+    "name": "Adult",
+    "slug": "Adult"
+   },
+   {
+    "id": "cminxxfqx0hg06kgk8bi0vwo9",
+    "name": "Ecchi",
+    "slug": "Ecchi"
+   }
+  ],
+  "type": "COMICS",
+  "contentStatus": "ONGOING",
+  "contentRating": "ADULTPLUS",
+  "contentKind": "FANCLUB",
+  "coverUrl": "https://img4.chaply.net/media/2026/12/02/467b1462-a5b3-4b9d-89f3-97c4a3a00f19_thumbnail.png",
+  "authorBy": null,
+  "translateBy": null,
+  "tags": [],
+  "totalView": "190",
+  "totalEpisode": "8",
+  "totalComment": "0",
+  "totalFavorite": "2",
+  "funRatingAvg": 0,
+  "funRatingLow": 0,
+  "funRatingMid": 0,
+  "funRatingHigh": 0,
+  "user": {
+   "id": "cmlvfdrii0phj6kqybi7q9gde",
+   "username": "Mim",
+   "displayName": "QueenMim",
+   "image": "https://img2.chaply.net/media/2026/08/23/db9017da-17db-41c7-bd98-0c974ea44040.png"
+  },
+  "lastEpisodeAt": "2026-12-02T15:53:51.365Z",
+  "lastEpisode": {
+   "title": "ฉันด้วย 19+",
+   "slug": "ฉันด้วย-19",
+   "createdAt": "2026-12-02T15:53:51.365Z"
+  },
+  "firstEpisode": {
+   "title": "ลองทำ 19+",
+   "slug": "ลองทำ-19",
+   "isFree": true
+  }
+ },
+ "message": ""
+}

@@ -1,0 +1,50 @@
+{
+ "book_subject": "ท่องต่างโลกเริ่มจากย่างปลาให้ราชามังกร",
+ "book_type": "novel",
+ "book_ID": "kAQapdyO69XZzXZNwE6o",
+ "book_cover": {
+  "fileId": "4_z63afc54ea6ebb76d8db2041c_f114e771273be02ea_d20261201_m144707_c003_v0312051_t0033_u01796136427532",
+  "fileName": "novels-cover/0328b80a-ebee-4921-bb25-27eb25ed0901.webp"
+ },
+ "book_status": false,
+ "book_rating": "PG",
+ "book_content_type": "translate",
+ "book_category": {
+  "category_main": "3",
+  "category_secondary": "18"
+ },
+ "book_tag": [
+  "พ่อครัว",
+  "ทำอาหาร",
+  "ราชามังกร",
+  "อาหารวิเศษ",
+  "ผจญภัย",
+  "ทะลุมิติ",
+  "มิตรภาพ",
+  "อสูร"
+ ],
+ "book_writer": {
+  "username": "105733828962878068684",
+  "profile_picture": {
+   "fileId": "4_z63afc54ea6ebb76d8db2041c_f102e7273a4e2483f_d20260806_m071437_c003_v0312041_t0027_u01786000477253",
+   "fileName": "profile-picture/2f872685-3e0a-4b75-a04d-240a714ffdee.webp"
+  },
+  "profile_name": "JaneTranslate",
+  "user_followers": 42,
+  "writer_account_activate": true,
+  "writer_reg": true,
+  "writer_level": "REG_NO_VERIFIED"
+ },
+ "book_details": "<p>ลู่เหยียนตื่นขึ้นมาในโลกแห่งดาบและเวทมนตร์ แต่กลับอ่อนแอถึงขั้นถูกกระต่ายอสูรไล่หนี แม้จะได้รับพรสวรรค์และทักษะจากระบบที่ถูกทิ้ง เขาก็ยังต้องหาทางเอาชีวิตรอดด้วยฝีมือพ่อครัวของตน</p><p>ขณะกำลังจะกินปลาย่าง มังกรบาดเจ็บสาหัสกลับร่วงลงมาตรงหน้า ลู่เหยียนตัดสินใจแบ่งอาหารให้มัน แล้วพบว่าอาหารที่เขาปรุงมีผลพิเศษอย่างคาดไม่ถึง อีกทั้งมังกรตนนี้ยังเป็นถึงราชามังกรโบราณ!</p><p>เมื่อได้รู้จักบาร์ลอส ราชามังกรผู้ชื่นชอบอาหารของเขา ลู่เหยียนก็ปรารถนาจะออกไปเห็นโลกกว้าง ท่ามกลางอสูรและผู้คนต่างเผ่าพันธุ์ เขาจะใช้ฝีมือทำอาหารและมิตรภาพที่ได้พบเปิดทางสู่การผจญภัยเช่นไร?</p>",
+ "book_synopsis": "ลู่เหยียน พ่อครัวผู้ต่อสู้แทบไม่เป็น ยื่นปลาย่างให้มังกรบาดเจ็บตัวหนึ่ง โดยไม่รู้เลยว่าอาหารจานนี้จะเปลี่ยนการเดินทางของเขาไปอย่างไร",
+ "book_views": 106,
+ "book_like": 0,
+ "book_chapter_count": 95,
+ "book_first_chapter": "brvzd9VeDj0Yq71xa3pZ",
+ "book_chapter_last_update": "2026-12-03T14:04:33.922Z",
+ "book_publish": true,
+ "book_lock": false,
+ "book_lc_data": {
+  "status": "UNLIC"
+ }
+}

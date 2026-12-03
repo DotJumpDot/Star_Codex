@@ -1,0 +1,41 @@
+{
+ "book_subject": "หลังจากเข้าสู่ระบบได้ 30 วัน ฉันสามารถทำลายดวงดาวได้",
+ "book_type": "comic",
+ "book_ID": "3E8jmDbO0KpexZwR5qpa",
+ "book_cover": {
+  "fileId": "4_z63afc54ea6ebb76d8db2041c_f10321f12f6b2f764_d20261130_m203820_c003_v0312049_t0039_u01796071100777",
+  "fileName": "comics-cover/313e53ce-1230-4dba-a55a-91b1bc27b160.webp"
+ },
+ "book_rating": "PG",
+ "book_content_type": "translate",
+ "book_status": false,
+ "book_category": {
+  "category_main": "21",
+  "category_secondary": "6"
+ },
+ "book_tag": [],
+ "book_writer": {
+  "username": "116787154236300765954",
+  "profile_picture": {
+   "fileId": "4_z63afc54ea6ebb76d8db2041c_f101b40eb7bf0f993_d20250103_m161742_c003_v0312028_t0039_u01735921062227",
+   "fileName": "profile-picture/2a133fd1-df9e-47a8-8f69-d9ce9b7ecdf5.webp"
+  },
+  "profile_name": "กระดูกยอดนักแปล",
+  "user_followers": 0,
+  "writer_account_activate": true,
+  "writer_reg": false,
+  "writer_level": "UNREG"
+ },
+ "book_details": "<p><strong>พนักงานบริษัทธรรมดา ได้รับรางวัลจากระบบ และสามารถทำลายดวงดาวหลังจากได้รับรางวัลในวันที่ 30</strong></p><p>&nbsp;</p>",
+ "book_synopsis": "หลังจากเข้าสู่ระบบได้ 30 วัน\r\n,ฉันสามารถทำลายดวงดาวได้",
+ "book_views": 1031,
+ "book_like": 11,
+ "book_chapter_count": 20,
+ "book_first_chapter": "6d7mRYPMYX1L0w1yxe5Z",
+ "book_chapter_last_update": "2026-12-03T09:35:31.669Z",
+ "book_publish": true,
+ "book_lock": false,
+ "book_lc_data": {
+  "status": "UNLIC"
+ }
+}
