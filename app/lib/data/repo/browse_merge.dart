@@ -252,7 +252,7 @@ List<SearchGroup> mergeIntoGroups(
     }
     SearchGroup? target;
     for (final g in groups) {
-      if (g.members.any((m) => merges(matchTitles(m.candidate, c.candidate)))) {
+      if (g.members.any((m) => mergeMatches(m.candidate, c.candidate))) {
         target = g;
         break;
       }
@@ -267,6 +267,17 @@ List<SearchGroup> mergeIntoGroups(
   return groups;
 }
 
+/// Length pre-filter shared by the similar-band passes: with m ≤ |short|
+/// matches, Jaro ≤ (2 + |short|/|long|)/3 and Winkler adds at most
+/// 0.4·(1 − Jaro), so |short|/|long| < 0.4 caps the score below the
+/// 0.88 band — such a pair can never be "similar".
+bool _similarPair(TitleCandidate a, TitleCandidate b) {
+  final na = a.norm.length;
+  final nb = b.norm.length;
+  if (na < nb ? na * 5 < nb * 2 : nb * 5 < na * 2) return false;
+  return matchTitles(a, b) == TitleMatchKind.similar;
+}
+
 /// Mark group pairs whose primary titles land in the 0.88–0.95 similar
 /// band (Plan/08 card: "คล้ายกับเรื่องอื่น?").
 void annotateSimilar(List<SearchGroup> groups) {
@@ -276,14 +287,56 @@ void annotateSimilar(List<SearchGroup> groups) {
   final primaries = [for (final g in groups) g.primary.candidate];
   for (var i = 0; i < groups.length; i++) {
     for (var j = i + 1; j < groups.length; j++) {
-      // Length pre-filter before the O(n²) Jaro–Winkler: with m ≤ |short|
-      // matches, Jaro ≤ (2 + |short|/|long|)/3 and Winkler adds at most
-      // 0.4·(1 − Jaro), so |short|/|long| < 0.4 caps the score below the
-      // 0.88 band — such a pair can never be "similar".
-      final na = primaries[i].norm.length;
-      final nb = primaries[j].norm.length;
-      if (na < nb ? na * 5 < nb * 2 : nb * 5 < na * 2) continue;
-      if (matchTitles(primaries[i], primaries[j]) == TitleMatchKind.similar) {
+      if (_similarPair(primaries[i], primaries[j])) {
+        groups[i].similarTo.add(j);
+        groups[j].similarTo.add(i);
+      }
+    }
+  }
+}
+
+/// Can two titles be a MERGE (exact / alt / fuzzy, [merges])? The same
+/// table as [matchTitles] without the similar band, behind a TIGHTER
+/// length bound: Jaro–Winkler ≤ 0.8 + 0.2·(|short|/|long|), so a pair
+/// under 75% of the other's length can never reach the 0.95 merge band.
+/// Feed merges compare every incoming card with every loaded one — this
+/// is what keeps a deep list's page merge off the UI thread's critical
+/// time (user report 2026-12-04, scroll lag).
+bool mergeMatches(TitleCandidate a, TitleCandidate b) {
+  final na = a.norm.length;
+  final nb = b.norm.length;
+  if (na < nb ? na * 4 < nb * 3 : nb * 4 < na * 3) return false;
+  return merges(matchTitles(a, b));
+}
+
+/// Similar-band pass after a pagination merge — the relation of
+/// [annotateSimilar], computed only for pairs the merge can have
+/// changed: each appended group against every other, plus every old
+/// group that gained a member (its primary — the compared title — may
+/// have changed). Pairs inside the untouched prefix keep the annotation
+/// the previous merge left on them. Redoing the whole O(n²) pass on
+/// every page made each scroll page slower than the last — 3,000 cards
+/// cost 6.5 s per page on the UI isolate in the test VM, four fifths of
+/// a page merge's time (user report 2026-12-04).
+void _annotateAppended(
+  List<SearchGroup> groups,
+  int reused,
+  Set<int> dirty,
+) {
+  // Stale relations of the groups whose primary may have changed.
+  for (final d in dirty) {
+    groups[d].similarTo.clear();
+    for (var i = 0; i < reused; i++) {
+      groups[i].similarTo.remove(d);
+    }
+  }
+  final primaries = [for (final g in groups) g.primary.candidate];
+  for (var i = 0; i < groups.length; i++) {
+    // First partner NOT already annotated against i by an earlier row.
+    final from = i < reused ? (dirty.contains(i) ? 0 : reused) : i + 1;
+    for (var j = from; j < groups.length; j++) {
+      if (j == i) continue;
+      if (_similarPair(primaries[i], primaries[j])) {
         groups[i].similarTo.add(j);
         groups[j].similarTo.add(i);
       }
@@ -300,31 +353,37 @@ List<SearchGroup> mergeGroupLists(
   final groups = [for (final g in existing) SearchGroup(g.members)];
   for (var i = 0; i < existing.length; i++) {
     _carryEnrichment(groups[i], existing[i]);
+    // The untouched prefix keeps its index and (unless it gains a member
+    // below) its members, so its similar-band relations stay valid.
+    groups[i].similarTo.addAll(existing[i].similarTo);
   }
+  final reused = groups.length;
+  final dirty = <int>{};
   bool anyMatch(SearchGroup a, SearchGroup b) => a.members.any(
-    (m) => b.members.any((n) => merges(matchTitles(m.candidate, n.candidate))),
+    (m) => b.members.any((n) => mergeMatches(m.candidate, n.candidate)),
   );
   for (final ig in incoming) {
-    SearchGroup? target;
-    for (final g in groups) {
-      if (anyMatch(g, ig)) {
-        target = g;
+    var target = -1;
+    for (var gi = 0; gi < groups.length; gi++) {
+      if (anyMatch(groups[gi], ig)) {
+        target = gi;
         break;
       }
     }
-    if (target == null) {
+    if (target < 0) {
       groups.add(SearchGroup(ig.members));
-    } else {
-      for (final m in ig.members) {
-        if (!target.members.any(
-          (x) => x.sourceId == m.sourceId && x.url == m.url,
-        )) {
-          target.members.add(m);
-        }
+      continue;
+    }
+    for (final m in ig.members) {
+      if (!groups[target].members.any(
+        (x) => x.sourceId == m.sourceId && x.url == m.url,
+      )) {
+        groups[target].members.add(m);
       }
     }
+    if (target < reused) dirty.add(target);
   }
-  annotateSimilar(groups);
+  _annotateAppended(groups, reused, dirty);
   return groups;
 }
 
@@ -387,17 +446,32 @@ class BrowseFilters {
   final Set<String> tags;
   final BrowseSortOrder sort;
 
-  bool get isDefault =>
-      types.isEmpty &&
-      status == null &&
-      !hideAdult &&
-      !hideAi &&
-      !onlyAdult &&
-      !onlyAi &&
-      minChapters == 0 &&
-      !hideOneshot &&
-      tags.isEmpty &&
-      sort == BrowseSortOrder.latestUpdate;
+  /// Any filter that can HIDE a card (everything but the sort order). An
+  /// empty list under one of these reads "nothing matches", not "no
+  /// results" — and it is what makes the screen auto-fill (2026-12-04).
+  bool get hasConstraints =>
+      types.isNotEmpty ||
+      status != null ||
+      hideAdult ||
+      hideAi ||
+      onlyAdult ||
+      onlyAi ||
+      minChapters > 0 ||
+      hideOneshot ||
+      tags.isNotEmpty;
+
+  bool get isDefault => !hasConstraints && sort == BrowseSortOrder.latestUpdate;
+
+  /// Judging a card may need its DETAIL page (see [needsDetailFor]): no
+  /// main-feed listing carries tags, status or an adult flag, so under
+  /// one of these filters a card without a stored row cannot be decided.
+  /// A type filter only needs it for cards with no type badge.
+  bool get needsDetail =>
+      tags.isNotEmpty ||
+      status != null ||
+      onlyAdult ||
+      onlyAi ||
+      types.isNotEmpty;
 
   BrowseFilters copyWith({
     Set<String>? types,
@@ -426,35 +500,67 @@ class BrowseFilters {
   );
 }
 
+/// The part of [filters] a LISTING settles on its own — chapter hints,
+/// a type the listing (or a stored row) names, a known-adult / known-AI
+/// card. Failing here is final: no detail page can change it.
+bool _passesListing(SearchGroup g, BrowseFilters f) {
+  final chapters = g.chapterCount ?? 0;
+  if (f.hideOneshot && chapters <= 1) return false;
+  if (f.minChapters > 0 && chapters < f.minChapters) return false;
+  final type = g.type ?? g.dbType;
+  if (f.types.isNotEmpty && type != null && !f.types.contains(type)) {
+    return false;
+  }
+  if (f.hideAdult && g.isAdult) return false;
+  if (f.hideAi && g.isAi) return false;
+  return true;
+}
+
+bool _passesFilter(SearchGroup g, BrowseFilters f) {
+  if (!_passesListing(g, f)) return false;
+  // Unknown type (no listing badge, never materialized) fails a type
+  // filter — the same honesty rule as status/tags below.
+  final type = g.type ?? g.dbType ?? '';
+  if (f.types.isNotEmpty && !f.types.contains(type)) return false;
+  // Only-filters (user request 2026-12-04): keep known matches,
+  // drop unknown — never guess from titles.
+  if (f.onlyAdult && !g.isAdult) return false;
+  if (f.onlyAi && !g.isAi) return false;
+  if (f.status != null && g.dbStatus != f.status) return false;
+  if (f.tags.isNotEmpty && !f.tags.any((tag) => g.dbTags.contains(tag))) {
+    return false;
+  }
+  return true;
+}
+
+/// A card the filter rejects that a DETAIL fetch could still make pass
+/// (user report 2026-12-04: "show only 18+" + novel showed just the 5–6
+/// cards that happened to have a stored row and never grew while
+/// scrolling — no main-feed listing carries tags or an adult flag, so
+/// every card without a row was rejected as unknown). True when the card
+/// fails ONLY on signals that live on its detail page: tags / status /
+/// adult / AI before any row exists, or a type filter on a card with no
+/// type badge. A card the listing already rules out is never a
+/// candidate — no fetch can flip it.
+bool needsDetailFor(SearchGroup g, BrowseFilters f) {
+  if (_passesFilter(g, f)) return false;
+  if (!_passesListing(g, f)) return false;
+  final noRow = g.dbSeriesId == null;
+  if (noRow &&
+      (f.tags.isNotEmpty || f.status != null || f.onlyAdult || f.onlyAi)) {
+    return true;
+  }
+  return f.types.isNotEmpty && g.type == null && g.dbType == null;
+}
+
 /// Apply filters to grouped results. Status/tags (and type when a listing
 /// carries none) come from the DB enrichment — they filter as soon as the
 /// series row exists (visited detail / added to library), and stay honest
-/// no-ops otherwise (Plan/08 §3).
-List<SearchGroup> filterGroups(List<SearchGroup> groups, BrowseFilters f) {
-  final byType = f.types.isNotEmpty;
-  return groups
-      .where((g) {
-        final chapters = g.chapterCount ?? 0;
-        if (f.hideOneshot && chapters <= 1) return false;
-        if (f.minChapters > 0 && chapters < f.minChapters) return false;
-        // Unknown type (no listing badge, never materialized) fails a type
-        // filter — the same honesty rule as status/tags below.
-        final type = g.type ?? g.dbType ?? '';
-        if (byType && !f.types.contains(type)) return false;
-        if (f.hideAdult && g.isAdult) return false;
-        if (f.hideAi && g.isAi) return false;
-        // Only-filters (user request 2026-12-04): keep known matches,
-        // drop unknown — never guess from titles.
-        if (f.onlyAdult && !g.isAdult) return false;
-        if (f.onlyAi && !g.isAi) return false;
-        if (f.status != null && g.dbStatus != f.status) return false;
-        if (f.tags.isNotEmpty && !f.tags.any((tag) => g.dbTags.contains(tag))) {
-          return false;
-        }
-        return true;
-      })
-      .toList(growable: false);
-}
+/// no-ops otherwise (Plan/08 §3). Under a filter that needs detail pages
+/// ([BrowseFilters.needsDetail]) the feed judges its cards as they load
+/// (`BrowseRepo.judgeForFilter`) so the row — and a match — can arrive.
+List<SearchGroup> filterGroups(List<SearchGroup> groups, BrowseFilters f) =>
+    groups.where((g) => _passesFilter(g, f)).toList(growable: false);
 
 /// Sort the filtered view (user request 2026-10-20). STABLE by original
 /// position — Dart's List.sort is not, and a re-sort on every enrichment

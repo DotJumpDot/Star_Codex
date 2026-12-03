@@ -59,6 +59,16 @@ TitleMatchKind matchTitles(TitleCandidate a, TitleCandidate b,
   final la = _latinOnly(a.norm);
   final lb = _latinOnly(b.norm);
   if (la != null && lb != null && la == lb) return TitleMatchKind.fuzzy;
+  // Length pre-filter before the O(len²) Jaro–Winkler: with m ≤ |short|
+  // matches, Jaro ≤ (2 + |short|/|long|)/3 and Winkler adds at most
+  // 0.4·(1 − Jaro), so a pair under 40% of the other's length scores
+  // below 0.88 — it can never reach even the similar band. A feed merge
+  // compares every incoming card with every loaded one; skipping the
+  // far-length pairs keeps a deep list's page merge from freezing the
+  // UI isolate (user report 2026-12-04, scroll lag).
+  final na = a.norm.length;
+  final nb = b.norm.length;
+  if (na < nb ? na * 5 < nb * 2 : nb * 5 < na * 2) return TitleMatchKind.none;
   final jw = jaroWinkler(a.norm, b.norm);
   if (jw >= fuzzyMerge) return TitleMatchKind.fuzzy;
   if (jw >= similarBand) return TitleMatchKind.similar;

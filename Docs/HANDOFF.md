@@ -1,12 +1,25 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (v1.9.1 released — novel reader, pengi/duckki
-> chapters, Bookstore free counts, novel appearance panel, filter
-> sheet). Written originally 2026-10-17 when the folder was renamed
+> Last updated 2026-12-04 (post-v1.9.1 Browse paging + filter-judge fix
+> batch, UNRELEASED — awaiting the user's phone check; v1.9.1 itself is
+> live). Written originally 2026-10-17 when the folder was renamed
 > `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **UNRELEASED post-v1.9.1 fix batch (2026-12-04, 564 tests, analyze
+  clean).** User report: on the normal Browse feed, tags / "show only
+  18+" + novel showed 5–6 titles and scrolling never added more ("takes
+  a min but still nothing coming"), with scroll lag. Fixes (details in
+  `PLAN_NOTES.md` 2026-12-04 (2)): load-more is screen-driven with a
+  bounded auto-fill burst (never item-builder-driven), the similar-band
+  pass is incremental (7.4 s → 1.2 s per page at 3,000 cards in the test
+  VM), hydration covers every loaded card, and a tag / only-18+ / status
+  filter detail-JUDGES its un-rowed cards (`browse_filter_judge.dart`,
+  newest first, one shared attempt ledger) so matches appear while
+  scrolling. App-bar activity strip + "loading more" footer + "nothing
+  matches these filters yet" empty state. Not released; not yet on the
+  user's phone.
 - **v1.0.0 → v1.9.1 are live on GitHub Releases** (release-signed
   `StarCodex-<version>.apk`). v1.9.1 (2026-12-04) shipped the post-1.9.0
   fix batch: novels always open the text reader (per-series image modes

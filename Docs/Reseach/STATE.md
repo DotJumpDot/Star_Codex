@@ -242,3 +242,19 @@ tabs.
   emulator and never read 18+ screenshots — text dumps only.
 - Full gates per unit: `flutter analyze` + `flutter test` (redirect
   output to a file, never pipe it), checklist commit, push.
+
+## Post-v1.9.1 browse paging + filter judge (2026-12-04)
+
+User report from the phone: on the normal Browse feed, tags / "show only
+18+" + novel showed 5–6 titles and scrolling never added more; scroll
+lag. Landed (UNRELEASED, await the user's phone check): screen-driven
+load-more with a bounded auto-fill burst (`fillIfShort` / `stopFill` /
+`morePaused`), no page 2 while page 1 streams, incremental similar-band
+annotation (7.4 s → 1.2 s per page at 3,000 cards in the test VM),
+full-list hydration chunks, and the filter judge pass
+(`browse_filter_judge.dart`) that detail-fetches un-rowed candidates so
+tag / only-18+ / status filters can grow while scrolling. Live probe on
+the emulator (11 sources): page 1 = 216 groups in 5 s; filtered fills
+4.9 / 8.3 / 8.0 / 27.3 s per page, `filling` held across the burst,
+never a dead end. Details: PLAN_NOTES "2026-12-04 (2)". 564 tests,
+analyze clean.

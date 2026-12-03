@@ -1003,6 +1003,129 @@ void main() {
       },
     );
 
+    // Regression (user report 2026-12-04, scroll lag): the similar-band
+    // pass used to rerun over the WHOLE merged list on every page —
+    // O(n²), 6.5 s per page at 3,000 cards on the UI isolate. It now
+    // touches only the pairs a page can change; this pins the result to
+    // what the full pass would produce.
+    test(
+      'a page merge annotates only what changed — same result as a full pass',
+      () {
+        // Titles chosen against the real matcher: "overgeared" ↔
+        // "ovegeare" is a similar-band pair; "overgeared r" MERGES into
+        // "overgeared" but is no neighbour of "ovegeare".
+        final existing = mergeIntoGroups(const [], [
+          cand('a', 'overgeared', hint: 100, urlPrefix: 'a'),
+          cand('b', 'ovegeare', hint: 90, urlPrefix: 'b'), // similar band
+          cand('a', 'Nano Machine', hint: 50, urlPrefix: 'c'),
+          cand('a', 'Solo Leveling', hint: 30, urlPrefix: 'd'),
+        ]);
+        final iOver = existing.indexWhere(
+          (g) => g.displayTitle == 'overgeared',
+        );
+        final iTypo = existing.indexWhere(
+          (g) => g.displayTitle == 'ovegeare',
+        );
+        expect(existing[iOver].similarTo, contains(iTypo)); // page-1 pass
+
+        final incoming = [
+          // Merges into "overgeared" with MORE chapters → becomes its
+          // primary, the compared title: a DIRTY card whose old relation
+          // to "ovegeare" no longer holds.
+          SearchGroup([cand('b', 'overgeared r', hint: 500, urlPrefix: 'e')]),
+          // New cards (one lands in the similar band of an old one).
+          SearchGroup([
+            cand('b', 'Nano Machine Season 2', hint: 10, urlPrefix: 'f'),
+          ]),
+          SearchGroup([cand('b', 'Unrelated Title', hint: 1, urlPrefix: 'h')]),
+        ];
+        final merged = mergeGroupLists(existing, incoming);
+        expect(merged, hasLength(existing.length + 2));
+        expect(merged[iOver].primary.title, 'overgeared r');
+        expect(
+          merged[iOver].similarTo,
+          isNot(contains(iTypo)),
+          reason: 'the new primary is no neighbour of "ovegeare"',
+        );
+
+        // Reference: the full O(n²) pass over exactly the same cards.
+        final reference = [for (final g in merged) SearchGroup(g.members)];
+        annotateSimilar(reference);
+        for (var i = 0; i < merged.length; i++) {
+          expect(
+            merged[i].similarTo.toSet(),
+            reference[i].similarTo.toSet(),
+            reason: 'card $i (${merged[i].displayTitle}) must carry exactly '
+                'the relations of the full pass',
+          );
+        }
+        // An untouched pair keeps its page-1 annotation untouched.
+        final iNano = existing.indexWhere(
+          (g) => g.displayTitle == 'Nano Machine',
+        );
+        expect(merged[iNano].similarTo, isNotEmpty);
+        expect(reference[iNano].similarTo, isNotEmpty);
+      },
+    );
+
+    // Filter judge pass (user report 2026-12-04): which cards a DETAIL
+    // fetch may still rescue for the active filter.
+    test('needsDetailFor: only cards a detail page can still rescue', () {
+      SearchGroup one(BrowseCandidate c) => SearchGroup([c]);
+      const tags = BrowseFilters(tags: {'18+'});
+      const onlyAdult = BrowseFilters(onlyAdult: true);
+      const novel = BrowseFilters(types: {'novel'});
+
+      // No row yet under a tag / only-18+ filter → unknown, judge it.
+      expect(needsDetailFor(one(cand('a', 'Some Title')), tags), isTrue);
+      expect(needsDetailFor(one(cand('a', 'Some Title')), onlyAdult), isTrue);
+      // Already passing → nothing to learn.
+      expect(
+        needsDetailFor(one(cand('a', 'Some Title', adult: true)), onlyAdult),
+        isFalse,
+      );
+      // A stored row is a known answer (even "no tags") → never re-fetched.
+      final known = one(cand('a', 'Some Title'))..dbSeriesId = 7;
+      expect(needsDetailFor(known, tags), isFalse);
+      expect(needsDetailFor(known, onlyAdult), isFalse);
+      // The listing itself rules the card out → no fetch can flip it.
+      const novelAndAdult = BrowseFilters(types: {'novel'}, onlyAdult: true);
+      expect(
+        needsDetailFor(
+          one(cand('a', 'Manga Title', type: 'manga')),
+          novelAndAdult,
+        ),
+        isFalse,
+      );
+      expect(
+        needsDetailFor(
+          one(cand('a', 'Novel Title', type: 'novel')),
+          novelAndAdult,
+        ),
+        isTrue,
+      );
+      // A type filter on a card with no type badge → the detail knows.
+      expect(needsDetailFor(one(cand('a', 'No Badge')), novel), isTrue);
+      expect(
+        needsDetailFor(one(cand('a', 'No Badge', type: 'manga')), novel),
+        isFalse,
+      );
+      // Filters a listing answers alone never need a detail page.
+      const hideAdult = BrowseFilters(hideAdult: true);
+      expect(needsDetailFor(one(cand('a', 'Some Title')), hideAdult), isFalse);
+      expect(hideAdult.needsDetail, isFalse);
+      expect(tags.needsDetail, isTrue);
+      expect(onlyAdult.needsDetail, isTrue);
+      expect(novel.needsDetail, isTrue);
+      expect(const BrowseFilters().needsDetail, isFalse);
+      // The empty-state copy keys off "can hide a card" (not the sort).
+      expect(
+        const BrowseFilters(sort: BrowseSortOrder.oldestUpdate).hasConstraints,
+        isFalse,
+      );
+      expect(tags.hasConstraints, isTrue);
+    });
+
     test(
       'addToLibrary creates merged rows + cross-probes other sources',
       () async {

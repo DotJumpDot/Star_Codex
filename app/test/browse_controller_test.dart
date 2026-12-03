@@ -17,22 +17,6 @@ import 'package:star_codex/ui/browse/browse_controller.dart';
 import 'fake_source.dart';
 import 'helpers.dart';
 
-/// Distinct results per page — pagination (loadMore) tests.
-class PagedSource extends FakeSource {
-  PagedSource(super.id, {required this.pagesByNo, super.details});
-
-  final Map<int, List<SourceSeries>> pagesByNo;
-
-  @override
-  Future<List<SourceSeries>> latest({
-    int page = 1,
-    bool popular = false,
-  }) async {
-    if (error != null) throw error!;
-    return pagesByNo[page] ?? const [];
-  }
-}
-
 /// Delays only its FIRST latest() call — lets tests force a stale (older)
 /// fetch to complete after a newer one (browse race regression).
 class SlowFirstSource extends FakeSource {
@@ -406,4 +390,288 @@ void main() {
       expect(c.state.groups, isEmpty);
     },
   );
+
+  // ---- Paging under a filter (user report 2026-12-04: "with a tag or a
+  // novel-only filter it never scrolls to load more"; "show only 18+" +
+  // novel showed the same 5–6 cards forever). ----
+
+  test('an empty filtered view keeps paging until the filter matches',
+      () async {
+    final (r, _, _) = await pagedRepo([
+      PagedSource('slow-manga', pagesByNo: const {
+        1: [
+          SourceSeries(url: 'https://a/p1/', title: 'Manhwa One', type: 'manhwa'),
+        ],
+        2: [
+          SourceSeries(url: 'https://a/p2/', title: 'Manhwa Two', type: 'manhwa'),
+        ],
+        3: [
+          SourceSeries(url: 'https://a/p3/', title: 'Novel Three', type: 'novel'),
+        ],
+      }),
+    ]);
+    final c = BrowseController(r);
+    await c.ensureLoaded();
+    c.setFilters(const BrowseFilters(types: {'novel'}));
+    await settleBackground();
+    expect(c.visibleCount, 0);
+
+    await c.fillIfShort();
+    expect(c.state.page, 2);
+    expect(c.visibleCount, 0, reason: 'page 2 has no novel — the burst goes on');
+    expect(c.state.filling, isTrue);
+    expect(c.state.morePaused, isFalse);
+
+    await c.fillIfShort();
+    expect(c.state.page, 3);
+    expect(c.visibleCount, 1, reason: 'the novel on page 3 now shows');
+    expect(
+      c.state.filling,
+      isTrue,
+      reason: 'the SCREEN ends the burst once the view is full',
+    );
+    c.stopFill();
+    expect(c.state.filling, isFalse);
+  });
+
+  test('a burst pauses after too many silent pages; load more resumes it',
+      () async {
+    final (r, _, _) = await pagedRepo([
+      PagedSource('slow-manga', pagesByNo: {
+        for (var p = 1; p <= 12; p++)
+          p: [
+            SourceSeries(url: 'https://a/p$p/', title: 'Manhwa Page $p'),
+          ],
+      }),
+    ]);
+    final c = BrowseController(r);
+    await c.ensureLoaded();
+    c.setFilters(const BrowseFilters(types: {'novel'}));
+    await settleBackground();
+
+    var pulled = 0;
+    while (!c.state.morePaused && pulled < 10) {
+      await c.fillIfShort();
+      pulled++;
+    }
+    // A type filter may need detail pages → the shorter burst budget.
+    expect(pulled, BrowseController.maxEmptyDetailPages);
+    expect(c.state.page, 1 + BrowseController.maxEmptyDetailPages);
+    expect(c.state.filling, isFalse);
+    expect(c.visibleCount, 0);
+
+    // Paused: the automatic path stops here — never an endless fetch.
+    final page = c.state.page;
+    await c.fillIfShort();
+    expect(c.state.page, page);
+
+    // The explicit "load more" starts a fresh burst.
+    await c.loadMore();
+    expect(c.state.morePaused, isFalse);
+    expect(c.state.page, page + 1);
+  });
+
+  // Regression (2026-12-04): the progressive feed paints after the FIRST
+  // source and flips `loading` off while the slow sites still stream. A
+  // load-more fired in that window bumped the fetch sequence, so every
+  // remaining page-1 partial and the final emission looked superseded —
+  // the feed kept only the fast sites' cards.
+  test('no page 2 while page 1 is still streaming', () async {
+    final slow = FakeSource(
+      'slow-manga',
+      latestResults: const [
+        SourceSeries(url: 'https://a/slow/', title: 'Slow Series'),
+      ],
+    )..latestDelay = const Duration(milliseconds: 250);
+    final fast = FakeSource(
+      'go-manga',
+      latestResults: const [
+        SourceSeries(url: 'https://b/fast/', title: 'Fast Series'),
+      ],
+    );
+    final (r, _, _) = await pagedRepo([slow, fast]);
+    final c = BrowseController(r);
+    unawaited(c.ensureLoaded());
+    // The fast site's partial paints early (loading off, 1 card).
+    for (var i = 0; i < 200 && (c.state.loading || c.state.groups.isEmpty); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(c.state.loading, isFalse);
+    expect(c.state.groups, hasLength(1));
+
+    await c.loadMore(); // must be refused while page 1 streams
+    expect(c.state.page, 0);
+
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(c.state.page, 1);
+    expect(c.state.groups, hasLength(2), reason: 'the slow site kept its cards');
+    expect(c.state.endReached, isFalse);
+  });
+
+  // Regression (2026-12-04): BrowseRepo.enrichGroups reads its first 120
+  // groups only — a feed page is wider, and the cards past the window
+  // never received their stored row, so a filter could not match them.
+  test('cards past the hydration window get their stored row', () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final (r, seriesDao, tagsDao) = await pagedRepo([
+      PagedSource('slow-manga', pagesByNo: {
+        1: [
+          SourceSeries(url: 'https://a/p1/', title: 'First Page Series'),
+        ],
+        // 130 titles too DIFFERENT to merge with each other (the fuzzy
+        // merge would fold "Deep 1", "Deep 2"… into one card).
+        2: [
+          for (var i = 0; i < 130; i++)
+            SourceSeries(url: 'https://a/deep/$i/', title: deepTitle(i)),
+        ],
+      }),
+    ]);
+    // Visited once before: the LAST card of page 2 has a stored adult tag.
+    final sid = await seriesDao.insert(
+      Series(
+        title: deepTitle(129),
+        titleNorm: normalizeTitle(deepTitle(129)),
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await tagsDao.setForSeries(sid, ['18+']);
+    final c = BrowseController(r);
+    await c.ensureLoaded();
+    c.setFilters(const BrowseFilters(hideAdult: true));
+    await c.loadMore();
+    // 1 (page 1) + 129 (page 2 minus the stored-adult card) = 130.
+    expect(
+      c.visibleCount,
+      130,
+      reason: 'the card at index 130 hides like any stored-adult card',
+    );
+  });
+
+  // Regression (user report 2026-12-04): "show only 18+" + novel showed
+  // only the cards that happened to have a stored row. No main-feed
+  // listing carries tags or an adult flag, so every other card was
+  // rejected as unknown forever — the feed now detail-judges them.
+  test('a filter that needs detail pages judges loaded cards — matches appear',
+      () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final src = PagedSource(
+      'slow-manga',
+      pagesByNo: {
+        1: [
+          SourceSeries(
+            url: 'https://a/x/',
+            title: 'Novel X',
+            type: 'novel',
+            coverUrl: 'https://a/x.jpg',
+            lastUpdatedMs: now,
+          ),
+          SourceSeries(
+            url: 'https://a/y/',
+            title: 'Manga Y',
+            type: 'manga',
+            coverUrl: 'https://a/y.jpg',
+            lastUpdatedMs: now,
+          ),
+        ],
+      },
+      details: const {
+        'https://a/x/': SourceSeriesDetail(
+          title: 'Novel X',
+          description: 'intro x',
+          tags: ['18+', 'โรแมนติก'],
+          type: 'novel',
+          status: 'ongoing',
+          chapters: [],
+        ),
+      },
+    );
+    final (r, seriesDao, _) = await pagedRepo([src]);
+    // Y already owns a complete stored row (dated by its listing) — the
+    // generic backfill has nothing to fetch for it either.
+    await seriesDao.insert(
+      Series(
+        title: 'Manga Y',
+        titleNorm: normalizeTitle('Manga Y'),
+        type: 'manga',
+        description: 'intro y',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final c = BrowseController(r);
+    await c.ensureLoaded();
+    c.setFilters(const BrowseFilters(types: {'novel'}, onlyAdult: true));
+    expect(
+      c.visibleCount,
+      0,
+      reason: 'the 18+ tag only exists on the detail page',
+    );
+    // Judged in the background — pump until the match lands.
+    var landed = false;
+    for (var i = 0; i < 400 && !landed; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      landed = c.visibleCount == 1 && !c.state.filling;
+    }
+    expect(landed, isTrue, reason: 'the stored 18+ tag makes the novel show');
+    // Let the generic backfill run its course before counting fetches.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(
+      src.detailCalls,
+      1,
+      reason: 'only the novel was judged — the manga card is ruled out by '
+          'its listing type, and the backfill never repeats the fetch',
+    );
+  });
+}
+
+/// 130 pairwise-distinct titles (8 pseudo-random letters, no shared
+/// prefix — a common word inflates Jaro–Winkler past the 0.95 merge band
+/// even for unrelated titles). Two random strings share too few letters
+/// for the fuzzy merge to fold them into one card.
+String deepTitle(int i) {
+  var n = (i * 2654435761 + 1013904223) % 208827064576; // 26^8
+  final letters = StringBuffer();
+  for (var k = 0; k < 8; k++) {
+    letters.writeCharCode(97 + n % 26);
+    n ~/= 26;
+  }
+  return letters.toString();
+}
+
+/// Fresh DB + repo over [sources] (each paging test needs its own).
+Future<(BrowseRepo, SeriesDao, TagsDao)> pagedRepo(List<Source> sources) async {
+  final db = await openTestDb();
+  final seriesDao = SeriesDao(db);
+  final tagsDao = TagsDao(db);
+  return (
+    BrowseRepo(
+      sources: sources,
+      seriesDao: seriesDao,
+      chaptersDao: ChaptersDao(db),
+      libraryDao: LibraryDao(db),
+      tagsDao: tagsDao,
+      historyDao: SearchHistoryDao(db),
+      seriesRepo: SeriesRepo(
+        sources: sources,
+        seriesDao: seriesDao,
+        chaptersDao: ChaptersDao(db),
+        tagsDao: tagsDao,
+        libraryDao: LibraryDao(db),
+        downloadsDao: DownloadsDao(db),
+        settingsDao: SettingsDao(db),
+      ),
+    ),
+    seriesDao,
+    tagsDao,
+  );
+}
+
+/// Lets the post-replace background chain (hydrate → filter judge →
+/// backfill) get past its state-flag steps, so a test's own fill calls
+/// are never refused by a pipeline the chain started.
+Future<void> settleBackground() async {
+  await pumpEventQueue();
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  await pumpEventQueue();
 }

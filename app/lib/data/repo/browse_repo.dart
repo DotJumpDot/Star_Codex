@@ -306,6 +306,10 @@ class BrowseRepo {
     );
   }
 
+  /// Hydration window of [enrichGroups] — see
+  /// `BrowseController._hydrateAll` for lists wider than it.
+  static const hydrateWindow = 120;
+
   /// Fill each group's [SearchGroup.dbStatus]/[dbType]/[dbTags]/
   /// [dbLastUpdatedMs] (+ db cover) from a materialized series row
   /// (matched by the primary member's normalized title). Listing payloads
@@ -317,7 +321,7 @@ class BrowseRepo {
     // 120 (raised from 60, 2026-10-20): DB-only reads, and cards past the
     // window showed no date even when the series row already had one —
     // with unbudgeted date backfill the window must cover deep lists.
-    final targets = groups.take(120).toList();
+    final targets = groups.take(hydrateWindow).toList();
     if (targets.isEmpty) return;
     // BULK hydration (2026-11-01): the per-card await chain (~5 queries
     // × 120 cards) cost 1-3 s inside the pre-paint hydrate — the user
@@ -371,9 +375,10 @@ class BrowseRepo {
   /// Copy a series row's data onto a browse card. Norm lookup can miss
   /// when a site's tile title differs from the row's (each site's Thai
   /// subtitle differs, "(Remake)" stripped from the row norm — the
-  /// Overgeared search report 2026-10-20), so the materialize pass calls
-  /// this with the row id it ALREADY knows instead of re-guessing.
-  Future<void> _applyRowToGroup(SearchGroup g, Series row) async {
+  /// Overgeared search report 2026-10-20), so the detail passes call this
+  /// with the row id they ALREADY know instead of re-guessing. Public for
+  /// the filter judge pass (`browse_filter_judge.dart`), internal use.
+  Future<void> applyRowToGroup(SearchGroup g, Series row) async {
     g.dbStatus = row.status;
     g.dbSeriesId = row.id;
     g.dbType = row.type;
@@ -496,9 +501,9 @@ class BrowseRepo {
           }
         }
         final url = g.primary.url;
-        final at = _materializedAt[url];
+        final at = materializeAttempts[url];
         if (at != null && nowMs - at < staleMs) continue;
-        _materializedAt[url] = nowMs;
+        materializeAttempts[url] = nowMs;
         if (descriptionOnly) descriptionBackfill++;
         if (freeCount) freeCountBackfill++;
         pending.add((
@@ -539,7 +544,7 @@ class BrowseRepo {
                 await _backfillSiblingDescription(g, seriesId);
                 fresh = await seriesDao.byId(seriesId) ?? row;
               }
-              await _applyRowToGroup(g, fresh);
+                  await applyRowToGroup(g, fresh);
               if (rec.crossProbe && budget > 0) {
                 budget--;
                 await seriesRepo.probeOtherSources(
@@ -616,11 +621,14 @@ class BrowseRepo {
     }
   }
 
-  /// Primary URL → last materialize attempt (ms epoch) this session.
-  /// Filter toggles and pagination re-present the same cards constantly;
-  /// the timestamp (not a set) lets a card re-attempt after
-  /// [dateStaleAfter].
-  final _materializedAt = <String, int>{};
+  /// Primary URL → last detail attempt (ms epoch) this session. Filter
+  /// toggles and pagination re-present the same cards constantly; the
+  /// timestamp (not a set) lets a card re-attempt after
+  /// [dateStaleAfter]. Shared by BOTH detail passes (this one and the
+  /// filter judge in `browse_filter_judge.dart`): each records a card
+  /// the moment it queues it, so the two never fetch the same card twice
+  /// even when they run concurrently. Public for that pass, internal use.
+  final materializeAttempts = <String, int>{};
 
   /// STALE re-check for one card: prefer the source's homepage-grid stamp
   /// (precise to the minute — chapterdate rows are date-only in a lagging

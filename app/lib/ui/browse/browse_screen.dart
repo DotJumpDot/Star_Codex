@@ -37,6 +37,11 @@ class BrowseScreen extends ConsumerStatefulWidget {
 }
 
 class _BrowseScreenState extends ConsumerState<BrowseScreen> {
+  /// Paging starts this far from the end of the list (px).
+  static const _loadMoreEdge = 300.0;
+
+  final _scroll = ScrollController();
+
   BrowseController get _controller =>
       ref.read(browseControllerProviderFor(widget.scope).notifier);
 
@@ -46,6 +51,84 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _controller.ensureLoaded();
     });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Paging settle step, after every frame (user report 2026-12-04). With
+  /// a filter active the list can be empty or shorter than the screen, so
+  /// there is no "last card scrolled into view" to hang load-more on:
+  /// while the view has room (or sits at its bottom) the screen itself
+  /// asks for the next page — [BrowseController.fillIfShort] bounds the
+  /// burst — and once the list fills the viewport the burst ends and
+  /// scrolling takes over.
+  void _settlePaging(BrowseController controller, int visibleCount) {
+    if (!mounted) return;
+    final atEnd =
+        !_scroll.hasClients ||
+        _scroll.position.maxScrollExtent - _scroll.position.pixels <
+            _loadMoreEdge;
+    if (visibleCount == 0 || atEnd) {
+      controller.fillIfShort();
+    } else if (!controller.paging) {
+      // A pipeline still running keeps its burst (and indicator) until
+      // it finishes — a judge pass streams matches into a full list too.
+      controller.stopFill();
+    }
+  }
+
+  /// The filtered view has no card. Anything may still come → the
+  /// "loading more" indicator (the settle step keeps paging); once no
+  /// page can help any more (feed ended / burst paused) the empty state,
+  /// with an explicit "load more" when more pages exist.
+  Widget _emptyBody(
+    BuildContext context,
+    BrowseState state,
+    BrowseController controller,
+  ) {
+    if (state.loadingMore ||
+        state.filling ||
+        (!state.endReached && !state.morePaused)) {
+      return const Center(child: _MoreIndicator());
+    }
+    final filtered = state.filters.hasConstraints;
+    return EmptyState(
+      icon: Icons.search_off,
+      message: t(
+        context,
+        filtered ? 'browse.filter_empty' : 'browse.empty',
+      ),
+      action: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!state.endReached)
+            FilledButton.icon(
+              key: const ValueKey('browse-load-more'),
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: Text(t(context, 'browse.more_load')),
+              onPressed: controller.loadMore,
+            )
+          else
+            OutlinedButton.icon(
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(t(context, 'common.retry')),
+              onPressed: () => controller.retry(),
+            ),
+          if (filtered) ...[
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('browse-clear-filters'),
+              onPressed: () => controller.setFilters(const BrowseFilters()),
+              child: Text(t(context, 'browse.filter.clear')),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -81,10 +164,24 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
               ' · ${state.genreTerm}'
         : null;
 
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _settlePaging(controller, visible.length),
+    );
+
     return Scaffold(
       appBar: starAppBar(
         context,
         ref: ref,
+        // Thin activity strip, always laid out (2 px) so the body never
+        // jumps: a fill burst and the filter judge pass stream matches
+        // into a SORTED list, so the footer alone — at the very end —
+        // would not say the feed is still working.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: state.loadingMore || state.filling
+              ? const LinearProgressIndicator(minHeight: 2)
+              : const SizedBox.shrink(),
+        ),
         title: Text(
           state.mode == BrowseMode.search
               ? state.query
@@ -191,69 +288,72 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
             child: state.loading && visible.isEmpty
                 ? const _SkeletonList()
                 : visible.isEmpty
-                ? EmptyState(
-                    icon: Icons.search_off,
-                    message: t(context, 'browse.empty'),
-                    action: OutlinedButton.icon(
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: Text(t(context, 'common.retry')),
-                      onPressed: () => controller.retry(),
-                    ),
-                  )
+                ? _emptyBody(context, state, controller)
                 // No pull-to-refresh on Browse (user request 2026-11-30):
                 // the toolbar refresh button already re-runs whatever is
                 // showing, and the pull gesture kept firing by accident
                 // while scrolling. Library/History/Offline keep theirs.
-                : ListView.builder(
-                    itemCount: visible.length,
-                    itemBuilder: (context, i) {
-                      final isLast = i == visible.length - 1;
-                      if (isLast && !state.endReached && !state.loadingMore) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          controller.loadMore();
-                        });
+                : NotificationListener<ScrollNotification>(
+                    // Scroll-driven load-more (2026-12-04). It used to hang
+                    // off the LAST card's builder: under a filter that
+                    // card was either never built (empty view → nothing
+                    // ever loaded) or always built (short view → endless
+                    // refetch). A list that cannot scroll sends no
+                    // notification at all — the post-frame settle step
+                    // ([_settlePaging]) covers that case.
+                    onNotification: (n) {
+                      final m = n.metrics;
+                      final nearEnd = m.axis == Axis.vertical &&
+                          m.maxScrollExtent - m.pixels < _loadMoreEdge;
+                      if (nearEnd &&
+                          (n is ScrollUpdateNotification ||
+                              n is ScrollEndNotification)) {
+                        controller.loadMore();
                       }
-                      return Column(
-                        children: [
-                          ResultCard(
-                            group: visible[i],
-                            allGroups: state.groups,
-                            sources: sources,
-                            heroSeriesId: switch (visible[i].dbSeriesId) {
-                              final id? when heroFirst[id] == i => id,
-                              _ => null,
-                            },
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                // Detail opens from a browse card too
-                                // (doc 09): the row materializes on load
-                                // via the controller's DetailKey.forGroup
-                                // (the previous nested-ProviderScope
-                                // override tripped riverpod's dependency
-                                // check — see PLAN_NOTES on-device QA).
-                                builder: (_) => DetailScreen.fromGroup(
-                                  visible[i],
-                                  heroSeriesId: visible[i].dbSeriesId,
-                                ),
-                              ),
-                            ),
-                            onLongPress: () =>
-                                _quickActions(context, visible[i]),
-                          ),
-                          if (isLast && state.loadingMore)
-                            const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
+                      return false;
                     },
+                    child: ListView.builder(
+                      controller: _scroll,
+                      itemCount: visible.length,
+                      itemBuilder: (context, i) {
+                        final isLast = i == visible.length - 1;
+                        return Column(
+                          children: [
+                            ResultCard(
+                              group: visible[i],
+                              allGroups: state.groups,
+                              sources: sources,
+                              heroSeriesId: switch (visible[i].dbSeriesId) {
+                                final id? when heroFirst[id] == i => id,
+                                _ => null,
+                              },
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  // Detail opens from a browse card too
+                                  // (doc 09): the row materializes on load
+                                  // via the controller's DetailKey.forGroup
+                                  // (the previous nested-ProviderScope
+                                  // override tripped riverpod's dependency
+                                  // check — see PLAN_NOTES on-device QA).
+                                  builder: (_) => DetailScreen.fromGroup(
+                                    visible[i],
+                                    heroSeriesId: visible[i].dbSeriesId,
+                                  ),
+                                ),
+                              ),
+                              onLongPress: () =>
+                                  _quickActions(context, visible[i]),
+                            ),
+                            if (isLast)
+                              _MoreFooter(
+                                loading: state.loadingMore || state.filling,
+                                paused: state.morePaused && !state.endReached,
+                                onLoadMore: controller.loadMore,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
           ),
         ],
@@ -341,6 +441,72 @@ class _SkeletonList extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Loading more…" — the list footer while a page is in flight or an
+/// auto-fill burst runs, and the whole-body state while a filter has
+/// hidden every card so far (user report 2026-12-04: a filtered feed
+/// either dead-ended on "no results" or kept refetching with no sign of
+/// it).
+class _MoreIndicator extends StatelessWidget {
+  const _MoreIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            t(context, 'browse.more_searching'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Last-row footer: the indicator while paging, an explicit "load more"
+/// once a fill burst paused ([BrowseState.morePaused]), nothing once the
+/// feed ended.
+class _MoreFooter extends StatelessWidget {
+  const _MoreFooter({
+    required this.loading,
+    required this.paused,
+    required this.onLoadMore,
+  });
+
+  final bool loading;
+  final bool paused;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const _MoreIndicator();
+    if (!paused) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Center(
+        child: OutlinedButton.icon(
+          key: const ValueKey('browse-load-more'),
+          icon: const Icon(Icons.expand_more, size: 18),
+          label: Text(t(context, 'browse.more_load')),
+          onPressed: onLoadMore,
         ),
       ),
     );

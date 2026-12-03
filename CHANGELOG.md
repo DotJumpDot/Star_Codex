@@ -2,6 +2,29 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Fix: Browse paging under filters + tag judging (user
+  report: tags/checks for 18+/novel showed 5–6 titles and scrolling
+  loaded nothing more — "it takes a min but still nothing coming" — plus
+  scroll lag). Load-more used to hang off the LAST VISIBLE card's
+  builder: under a filter the list was empty (no card built → nothing
+  ever loaded) or short (last card always built → endpoint refetched
+  nonstop). It is now screen-driven — a scroll near the end loads a
+  page, and while the filtered view is empty or shorter than the screen
+  the feed pages on by itself, pausing after a silent-page budget behind
+  an explicit "โหลดเพิ่มเติม". A page-2 fetch is refused while page 1 is
+  still streaming (a load-more used to drop the slow sites' page-1
+  cards). The similar-band pass is incremental (one page merged into
+  3,000 cards: 7.4 s → 1.2 s in the test VM) and stored type/tags now
+  hydrate EVERY loaded card (the old 120-card window left deep cards
+  unable to match a filter). A tag / "show only 18+" / status filter now
+  JUDGES its cards: each un-rowed candidate gets one detail fetch
+  (newest first, sharing the background pass's attempt ledger), so its
+  real tags/type/status are stored and it appears the moment it matches
+  — "18+ novels" can finally grow while scrolling. New: app-bar activity
+  strip, "loading more" footer, a "nothing matches these filters yet"
+  empty state with load more + clear filters, and an updated tag/status
+  hint. 564 tests green, analyze clean.
+
 - 2026-12-04 — Release: v1.9.1 — version 1.9.1+34. Fix release on top of
   v1.9.0 for the user's device reports: **novels open in the text
   reader again** (a saved "paged" choice could brick a text chapter, and

@@ -136,3 +136,20 @@ class FakeSource implements Source {
   Future<List<SourceRecentStamp>> recentStamps() async =>
       recentStampsResult ?? const [];
 }
+
+/// Distinct results per page — pagination (loadMore / auto-fill) tests.
+/// A page number missing from [pagesByNo] is empty (the source ended).
+class PagedSource extends FakeSource {
+  PagedSource(super.id, {required this.pagesByNo, super.details});
+
+  final Map<int, List<SourceSeries>> pagesByNo;
+
+  @override
+  Future<List<SourceSeries>> latest({
+    int page = 1,
+    bool popular = false,
+  }) async {
+    if (error != null) throw error!;
+    return pagesByNo[page] ?? const [];
+  }
+}

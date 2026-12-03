@@ -8,14 +8,18 @@ import '../../core/providers.dart';
 /// the left, a search button on the right that expands the global search
 /// overlay (slides in from the top right), plus the tab's own actions.
 /// [leadingOverride] replaces the hamburger (e.g. library selection mode).
+/// [bottom] is an optional strip under the toolbar (the browse feed's
+/// thin paging indicator).
 AppBar starAppBar(
   BuildContext context, {
   required WidgetRef ref,
   Widget? title,
   List<Widget> actions = const [],
   Widget? leadingOverride,
+  PreferredSizeWidget? bottom,
 }) {
   return AppBar(
+    bottom: bottom,
     leading: leadingOverride ??
         IconButton(
           tooltip: t(context, 'nav.menu'),

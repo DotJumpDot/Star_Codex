@@ -27,7 +27,10 @@ reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
 library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.1
 released** (GitHub
-Releases, release-signed APK); the repo is public. The browse feed is
+Releases, release-signed APK); the repo is public. A post-v1.9.1
+paging/filter-judge fix batch is committed but **unreleased** — the
+Browse feed pages itself under a filter and detail-judges cards for
+tag/18+/status filters (PLAN_NOTES 2026-12-04 (2)). The browse feed is
 built from each site's own recent-updates grid — the site's order and
 its live "x minutes ago" labels, anchored at the page's cache-generation
 time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).

@@ -2430,3 +2430,91 @@ whole batch; each unit lands as its own checklist commit):
   under image overrides, coin-shop card prefers the stored free count
   (and a normal source keeps its listing hint), per-source chapter
   counts.
+
+## 2026-12-04 (2) — Browse paging under filters + tag judging (user-reported)
+
+Report (normal Browse feed, all sites): tags/chips for 18+ and novel
+showed 5–6 titles; scrolling loaded nothing more even after minutes, and
+scrolling was laggy. Four separate causes: (a) load-more hung off the
+LAST VISIBLE card's builder — under a filter the list was either empty
+(no card built → nothing ever loaded) or short (last card always built →
+endpoint refetched nonstop); (b) the similar-band pass reran O(n²) over
+the whole merged list on every page — 6.5 s of a 7.4 s page merge at
+3,000 cards on the UI isolate; (c) `enrichGroups` read its first 120
+groups, so scrolled-in cards never received their stored type/tags and
+could not match a filter; (d) a tag / 18+ / status filter can only match
+cards with a stored row, and no main-feed listing carries those signals
+— later pages could not match *by construction*.
+
+- **Load-more is SCREEN-driven now.** The list reports a scroll near its
+  end (300 px) and, after every frame, calls
+  `BrowseController.fillIfShort()` while the filtered view is empty,
+  cannot scroll, or sits at its bottom; `stopFill()` ends a burst once
+  the view fills. NEVER put a paging trigger back inside an itemBuilder
+  — that is cause (a). Guards: `_paging` (one page pipeline at a time)
+  and `_replaceInFlight` (no page 2 while page 1 still streams — a page-2
+  fetch bumps `_fetchSeq`, which made every remaining page-1 partial and
+  the final emission look superseded; the feed kept only the fast
+  sites). `_canPage` = !loading && !loadingMore && !_paging &&
+  !endReached && !_replaceInFlight.
+- **Burst budgets.** `maxEmptyFillPages` = 6 silent pages (a page that
+  adds nothing the filter shows); `maxEmptyDetailPages` = 3 when the
+  filter needs detail pages (each un-rowed card costs a fetch before a
+  page counts as silent). At the cap `BrowseState.morePaused` goes on and
+  the UI offers an explicit "โหลดเพิ่มเติม"; scroll or the button starts
+  a fresh burst. A page adding no group AND no member is a STALL (some
+  engines repeat their last page) → pause, never an endless loop.
+  `endReached` still means every source returned nothing.
+- **Similar-band pass is incremental.** `mergeGroupLists` carries the old
+  `similarTo` indices (positions unchanged) and `_annotateAppended`
+  computes only pairs involving appended groups plus "dirty" old groups
+  (gained a member → its primary/title may differ); their stale
+  relations are cleared first. `mergeMatches` (same table, no similar
+  band) uses a tighter 75 %-length bound. Measured: one page merged into
+  3,000 groups 7.4 s → 1.2 s in the test VM. A test pins the incremental
+  result to the full `annotateSimilar` pass (including a dirty card whose
+  relation must disappear). REMAINING: the incoming-vs-loaded compare is
+  still O(page × loaded) on the UI isolate; if deep-scroll merges are
+  felt, move `mergeGroupLists` to `Isolate.run` (plain data).
+- **Hydration covers every loaded card.** `BrowseRepo.hydrateWindow`
+  (120) stays the per-call window; `BrowseController._hydrateAll` chunks
+  the page-1/partial/fresh-tail lists, so stored type/tags/intro reach
+  cards past the old first-120 window.
+- **Filter judge pass** (`browse_filter_judge.dart`, extension
+  `BrowseRepo.judgeForFilter`). `BrowseFilters.needsDetail` (tags /
+  status / onlyAdult / onlyAi / any type filter) and `needsDetailFor(g,
+  f)` decide which cards a detail page can still rescue — a card that
+  fails only on signals no listing carries. A card the listing already
+  rules out (known type, too few chapters, known-adult under hideAdult…)
+  is never a candidate. Each candidate gets ONE detail fetch (same path
+  as opening it: `refreshDetail` → row → `applyRowToGroup`), then
+  `onCardDone` → coalesced emission, so it appears the moment it matches.
+  NEWEST loaded card first (list is page 1 → N, walked reversed), six
+  workers take the sites round-robin; safe_http's per-host limiter stays
+  the gate.
+- **One attempt ledger for both detail passes.** `BrowseRepo.materializeAttempts`
+  (primary URL → ms) is public for the judge extension; both passes
+  record a card the moment they QUEUE it (synchronously), so they never
+  fetch the same card twice even while running concurrently. The judge
+  runs BEFORE the generic backfill in `_enrichInBackground` (matches
+  surface first).
+- **UI.** A 2 px `LinearProgressIndicator` sits under the Browse app bar
+  (`starAppBar(bottom:)`, always laid out so the body never jumps) while
+  `loadingMore || filling`; the list footer shows
+  "กำลังโหลดเพิ่มเติม…", or the explicit load-more button when paused; an
+  empty filtered view says "ยังไม่พบเรื่องที่ตรงกับตัวกรอง" with load
+  more + clear filters instead of a dead "no results".
+  `BrowseFilters.hasConstraints` (everything but sort) picks the copy.
+  The status/tag hint text now says unvisited cards are checked one by
+  one.
+- **Tag semantics unchanged:** multiple selected tags are OR
+  (`f.tags.any`). If the user expects AND ("18+ novel"), that is a UI
+  decision to confirm before changing it.
+- **Tests.** 564 total, analyze clean; added: empty filtered view pages
+  until a match; burst pauses and resumes; no page 2 while page 1
+  streams; hydration past the window; judge pass makes an
+  only-on-detail-tag card visible with exactly one fetch;
+  incremental-annotation == full pass; `needsDetailFor` matrix; a widget
+  test (filter empties the feed → keeps loading → the match appears).
+  The 3,000-card merge benchmark was a temporary test, not committed.
+
