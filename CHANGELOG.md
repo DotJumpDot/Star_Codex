@@ -2,6 +2,18 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Release: v1.9.1 — version 1.9.1+34. Fix release on top of
+  v1.9.0 for the user's device reports: **novels open in the text
+  reader again** (a saved "paged" choice could brick a text chapter, and
+  the reader Stack clipped the whole chapter to a black strip; ~1.5
+  blank lines above line 1 now), **pengi/duckki chapters work** (their
+  readers are client-rendered — the hydrated WebView DOM is parsed),
+  **Bookstore cards show the per-source free chapter count**, and the
+  **debug-build lag** (v1.9.0's per-request network logging) is gone.
+  Also shipped: the novel-only appearance panel (font picker, text and
+  background colors with an HSV custom picker), the filter sheet back
+  to one scroll with a collapsible tag section, and "show only 18+" /
+  "show only AI" filters. 556 tests green, analyze clean.
 - 2026-12-04 — Feature: filter sheet + color picker refinements. The
   Browse filter sheet is ONE scroll again with the tag section at the
   end: a compact "แท็ก (n)" header (collapsed by default) expands into

@@ -1,24 +1,25 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (post-v1.9.0 fixes: novels, pengi/duckki
-> readers, Bookstore free counts, debug-build lag). Written originally
-> 2026-10-17 when the folder was renamed `C:\Code\Manga_Reader` →
-> `C:\Code\StarCodex`.
+> Last updated 2026-12-04 (v1.9.1 released — novel reader, pengi/duckki
+> chapters, Bookstore free counts, novel appearance panel, filter
+> sheet). Written originally 2026-10-17 when the folder was renamed
+> `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **v1.0.0 → v1.9.0 are live on GitHub Releases** (release-signed
-  `StarCodex-<version>.apk`). **Unreleased since v1.9.0 (2026-12-04):**
-  the post-release fix batch — novels always open the text reader
-  (per-series image modes no longer brick a text chapter; a text-less
-  chapter with page images hands to the image reader), pengi/duckki
-  readers parse the WebView's RENDERED DOM (their raw HTML is an empty
-  Nuxt shell), Bookstore cards show the per-source FREE chapter count,
-  and the per-request debug network logging (the 1.9.0 debug-build lag)
-  is gone. Follow-ups: novel color/font panel (HSV custom picker),
-  filter sheet back to one scroll with a collapsible tag section and
-  show-only-18+/AI filters. 556 tests, analyze clean. Cut v1.9.1 when
-  the user says so.
+- **v1.0.0 → v1.9.1 are live on GitHub Releases** (release-signed
+  `StarCodex-<version>.apk`). v1.9.1 (2026-12-04) shipped the post-1.9.0
+  fix batch: novels always open the text reader (per-series image modes
+  no longer brick a text chapter; a text-less chapter with page images
+  hands to the image reader), the reader Stack no longer collapses to
+  the top bar, pengi/duckki readers parse the WebView's RENDERED DOM
+  (their raw HTML is an empty Nuxt shell), Bookstore cards show the
+  per-source FREE chapter count, and the per-request debug network
+  logging (the 1.9.0 debug-build lag) is gone. Also in v1.9.1: the
+  novel-only appearance panel (font picker, text/background colors with
+  an HSV custom picker), the filter sheet back to one scroll with a
+  collapsible tag section, and "show only 18+/AI" filters. 556 tests,
+  analyze clean.
 - **2026-12-03 batch (released as v1.9.0, db v16, 551 tests, analyze
   clean).**
   User asked for: two new drawer tabs, a filter rework, a text backup

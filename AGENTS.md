@@ -25,7 +25,7 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.0
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.1
 released** (GitHub
 Releases, release-signed APK); the repo is public. The browse feed is
 built from each site's own recent-updates grid — the site's order and

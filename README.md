@@ -157,7 +157,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.9.0](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.0).
+See [what changed in v1.9.1](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.1).
 
 ## 🛠️ Tech stack
 
@@ -213,6 +213,17 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.9.1 (2026-12-04)** — a fix release on top of v1.9.0. Novels open in
+the text reader again (a saved "paged" choice could brick a text chapter,
+and the reader's layout could clip the whole chapter to a black strip);
+novel settings gained a font picker plus text/background colors with an
+HSV custom picker, applied to the novel reader only. pengi and duckki
+chapters open again — their readers render client-side, and the app now
+reads the hydrated page. Bookstore cards show the free chapter count, not
+the locked-inclusive total. The filter sheet is one scroll again with a
+collapsible tag section and new "show only 18+" / "show only AI" filters,
+and the debug build's per-request network logging (the 1.9.0 lag) is gone.
 
 **v1.9.0 (2026-12-04)** — the biggest content release since v1.0: a
 **Webtoon tab** for webtoons.com/th (free Originals + Canvas with their own
