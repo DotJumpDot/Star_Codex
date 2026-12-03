@@ -56,10 +56,12 @@ class QueueSnapshot {
       rows.any((r) => r.state == 'running' || r.state == 'queued');
 }
 
-/// The pinned-downloads queue engine (doc 13 §A). ONE foreground worker:
-/// `Timer.periodic(1 s)` while the app runs (v1 has NO background service —
-/// the Offline tab says so). Tests drive [tick] directly and never call
-/// [start].
+/// The pinned-downloads queue engine (doc 13 §A). ONE foreground worker,
+/// awake only while work exists: queued/running rows → a 1 s poll, an
+/// empty queue → a slow 30 s probe (the queue can also be filled by a
+/// backup import). Tests drive [tick] directly and never need [start];
+/// [activeInterval]/[idleInterval] are injectable so the lifecycle itself
+/// is testable without fake clocks.
 ///
 /// Page fetches reuse the READER's machinery ([ReaderRepo.fetchPage]) so
 /// downloads share the 2-slot politeness pool, the dedup pipeline, and the
@@ -73,6 +75,8 @@ class DownloadsRepo {
     required this.settingsDao,
     required this.janitor,
     this.isUnmetered,
+    this.activeInterval = const Duration(seconds: 1),
+    this.idleInterval = const Duration(seconds: 30),
   });
 
   final ReaderRepo readerRepo;
@@ -81,6 +85,10 @@ class DownloadsRepo {
   final DownloadsDao downloadsDao;
   final SettingsDao settingsDao;
   final CacheJanitor janitor;
+
+  /// Poll spacing while the queue has work / while it is empty.
+  final Duration activeInterval;
+  final Duration idleInterval;
 
   /// Broadcast after every state change — the Offline tab + bell UI
   /// listen instead of polling.
@@ -92,8 +100,18 @@ class DownloadsRepo {
   final Future<bool> Function()? isUnmetered;
 
   Timer? _timer;
+
+  /// True between [start] and [stop] — only then does the worker reschedule
+  /// itself (tests call [tick] directly and must not leave timers behind).
+  bool _loop = false;
   bool _ticking = false;
   bool _wifiPausedAnnounced = false;
+
+  /// Test hooks: how many ticks ran, the delay the next one is due in
+  /// (null = no timer armed), and whether a tick is mid-flight.
+  int debugTicks = 0;
+  Duration? debugNextDelay;
+  bool get debugTicking => _ticking;
 
   /// 3 retries with doubling backoff, then state=error (doc 13 §Engine).
   /// In-memory only — the v1 worker dies with the app anyway.
@@ -158,12 +176,43 @@ class DownloadsRepo {
   }
 
   void start() {
-    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => tick());
+    _loop = true;
+    // First check after one active beat: a restored queue starts promptly,
+    // an empty one settles into the slow probe from then on.
+    _schedule(activeInterval);
   }
 
   void stop() {
+    _loop = false;
     _timer?.cancel();
     _timer = null;
+    debugNextDelay = null;
+  }
+
+  /// New work was queued/resumed — tick immediately instead of waiting for
+  /// the idle probe.
+  void wake() {
+    if (_loop) _schedule(Duration.zero);
+  }
+
+  void _schedule(Duration delay) {
+    _timer?.cancel();
+    debugNextDelay = delay;
+    _timer = Timer(delay, () {
+      _timer = null;
+      if (_loop) unawaited(tick());
+    });
+  }
+
+  /// Any chapter queued right now. 'running' is never persisted between
+  /// ticks (the worker sets it and finishes inside one tick), so only
+  /// 'queued' keeps the worker awake.
+  Future<bool> _hasWork() async {
+    try {
+      return (await downloadsDao.byState('queued')).isNotEmpty;
+    } catch (_) {
+      return true; // DB hiccup → stay awake rather than miss work
+    }
   }
 
   /// Download size estimate for the sheet (doc 13: unfetched chapters ×
@@ -209,6 +258,7 @@ class DownloadsRepo {
     }
     _notBefore.remove(chapterId);
     await downloadsDao.updateState(chapterId, 'queued');
+    wake(); // the worker sleeps while the queue is empty
     await refreshSnapshot();
   }
 
@@ -234,6 +284,7 @@ class DownloadsRepo {
   Future<void> tick() async {
     if (_ticking) return;
     _ticking = true;
+    debugTicks++;
     try {
       final wifiOnly = AppSettings(await settingsDao.getAll())
           .getBool('downloads_wifi_only', true);
@@ -262,7 +313,30 @@ class DownloadsRepo {
       if (ran || hadWifiChip) await refreshSnapshot();
     } finally {
       _ticking = false;
+      if (_loop) {
+        // Sleep while the queue is empty (2026-12-04 report: the worker
+        // used to hammer two DB queries + a connectivity check every
+        // second forever). A `wake()` — enqueue/resume — cuts the wait.
+        final awake = await _hasWork();
+        _schedule(awake ? activeInterval : idleInterval);
+      }
     }
+  }
+
+  /// Queue one chapter and wake the worker (the detail screen's bulk
+  /// download path) — without this the worker would only find the row on
+  /// its next slow probe.
+  Future<void> enqueue(
+    int chapterId, {
+    required int priority,
+    required int createdAt,
+  }) async {
+    await downloadsDao.enqueue(
+      chapterId,
+      priority: priority,
+      createdAt: createdAt,
+    );
+    wake();
   }
 
   Future<void> _runChapter(int chapterId) async {

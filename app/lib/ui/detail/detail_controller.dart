@@ -184,7 +184,13 @@ class DetailController extends StateNotifier<AsyncValue<SeriesDetailVm>> {
     final base = DateTime.now().millisecondsSinceEpoch;
     var i = 0;
     for (final id in chapterIds) {
-      await downloadsDao.enqueue(id, priority: priority, createdAt: base + i++);
+      // Through the repo (not the DAO) so the worker wakes — it sleeps
+      // while the queue is empty (2026-12-04).
+      await downloadsRepo.enqueue(
+        id,
+        priority: priority,
+        createdAt: base + i++,
+      );
     }
     state = AsyncValue.data(
       cur.copyWith(

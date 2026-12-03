@@ -98,7 +98,11 @@ void main() {
     if (await tempRoot.exists()) await tempRoot.delete(recursive: true);
   });
 
-  DownloadsRepo repo({Future<bool> Function()? isUnmetered}) =>
+  DownloadsRepo repo({
+    Future<bool> Function()? isUnmetered,
+    Duration active = const Duration(seconds: 1),
+    Duration idle = const Duration(seconds: 30),
+  }) =>
       DownloadsRepo(
         readerRepo: readerRepo,
         seriesDao: seriesDao,
@@ -107,6 +111,8 @@ void main() {
         settingsDao: settingsDao,
         janitor: janitor,
         isUnmetered: isUnmetered,
+        activeInterval: active,
+        idleInterval: idle,
       )..snapshots.listen(snapshots.add);
 
   /// [prepopulatePages] false simulates a chapter the user NEVER opened in
@@ -293,4 +299,63 @@ void main() {
     expect(await repo1.estimateBytes([id]),
         lessThan(8 * 1024 * 1024)); // real ~500-byte page
   });
+
+  // Regression (2026-12-04): the worker used to run a 1 s periodic timer
+  // forever — two DB queries + a connectivity check every second even with
+  // an empty queue. It now sleeps (slow probe) and wakes on enqueue.
+  group('worker lifecycle', () {
+    test('idle → slow probe; enqueue wakes it; stop halts it', () async {
+      final id = await seedChapter();
+      await downloadsDao.delete(id); // the chapter exists, the queue is empty
+      final r = repo(
+        active: const Duration(milliseconds: 10),
+        idle: const Duration(milliseconds: 200),
+      );
+      r.start();
+      await _waitFor(() => r.debugTicks >= 1 && !r.debugTicking);
+      expect(
+        r.debugNextDelay,
+        const Duration(milliseconds: 200),
+        reason: 'an empty queue settles into the slow probe',
+      );
+
+      final idleFrom = r.debugTicks;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // 500 ms at a 200 ms probe ≈ 2 ticks; a 10 ms loop would have run 50.
+      expect(
+        r.debugTicks - idleFrom,
+        lessThanOrEqualTo(4),
+        reason: 'no active polling while idle',
+      );
+
+      // The detail screen's path: repo.enqueue → immediate wake.
+      final before = r.debugTicks;
+      await r.enqueue(id, priority: 1, createdAt: 2);
+      expect(r.debugNextDelay, Duration.zero, reason: 'wake is immediate');
+      await _waitFor(() => r.debugTicks > before && !r.debugTicking);
+      expect(
+        await downloadsDao.isDownloaded(id),
+        isTrue,
+        reason: 'the woken worker downloaded the chapter',
+      );
+
+      r.stop();
+      final stopped = r.debugTicks;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(r.debugTicks, stopped, reason: 'stop() halts the loop');
+      expect(r.debugNextDelay, isNull);
+    });
+  });
+}
+
+/// Polls [cond] until true (real timers — the worker uses real ones).
+Future<void> _waitFor(
+  bool Function() cond, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final sw = Stopwatch()..start();
+  while (!cond()) {
+    if (sw.elapsed > timeout) fail('timed out waiting for the condition');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }
