@@ -54,6 +54,20 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
   int _percent = 0;
   bool _endVisible = false;
 
+  /// Paragraphs, split ONCE when the chapter text lands (build() used to
+  /// re-split the whole chapter on every scroll tick).
+  List<String> _paragraphs = const [];
+
+  /// The chapter body widget, CACHED (2026-12-04 perf batch). `_onScroll`
+  /// setStates on every 1 % change, and rebuilding the paragraph Column
+  /// would create new `TextSpan`s — Flutter compares spans by IDENTITY, so
+  /// even unchanged text re-lays out every paragraph. Reusing the same
+  /// widget instance short-circuits `Element.updateChild`, so scrolling
+  /// never rebuilds or re-measures the body.
+  Widget? _body;
+  List<String>? _bodyFor;
+  Object? _bodyStyleKey;
+
   /// Pending "on reading" marker (armed on load, fired after
   /// [kStartedMarkerDelay]); cancelled when the chapter finishes.
   Timer? _startedTimer;
@@ -140,6 +154,7 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
       if (!mounted) return;
       setState(() {
         _text = text;
+        _paragraphs = _splitParagraphs(text);
         _seriesTitle = series?.title;
         _error = null;
       });
@@ -195,6 +210,49 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Split + pre-trim once per chapter (the old build() split the whole
+  /// text on every scroll tick). `''` keeps blank paragraphs as spacing.
+  static List<String> _splitParagraphs(String text) => [
+    for (final para in text.split('\n\n'))
+      para.trim().isEmpty ? '' : '\u2003${para.trim()}',
+  ];
+
+  /// The paragraph column, rebuilt only when the chapter text or a style
+  /// input changes — see [_body]. One `TextStyle` for every paragraph
+  /// (the old code ran `GoogleFonts.getFont` per paragraph per build).
+  Widget _chapterBody(({Color bg, Color fg}) colors) {
+    final key = Object.hash(
+      _uiFontFamily,
+      _fontSize,
+      _lineHeight,
+      colors.fg.toARGB32(),
+    );
+    if (_body == null ||
+        !identical(_bodyFor, _paragraphs) ||
+        _bodyStyleKey != key) {
+      _bodyFor = _paragraphs;
+      _bodyStyleKey = key;
+      final style = GoogleFonts.getFont(
+        _uiFontFamily,
+        fontSize: _fontSize.toDouble(),
+        height: _lineHeight,
+        color: colors.fg,
+      );
+      _body = Column(
+        key: const ValueKey('novel-body'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final para in _paragraphs)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(para, style: style),
+            ),
+        ],
+      );
+    }
+    return _body!;
   }
 
   void _onScroll() {
@@ -374,7 +432,6 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
   Widget build(BuildContext context) {
     final colors = _colors;
     final text = _text;
-    final paragraphs = text?.split('\n\n') ?? const <String>[];
 
     return Scaffold(
       key: _scaffoldKey,
@@ -456,21 +513,10 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final para in paragraphs)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: Text(
-                                para.trim().isEmpty
-                                    ? ''
-                                    : '\u2003${para.trim()}',
-                                style: GoogleFonts.getFont(
-                                  _uiFontFamily,
-                                  fontSize: _fontSize.toDouble(),
-                                  height: _lineHeight,
-                                  color: colors.fg,
-                                ),
-                              ),
-                            ),
+                          // The cached body: scrolling must not rebuild it.
+                          _chapterBody(colors),
+                          // OUTSIDE the cache — toggling it must not
+                          // invalidate the paragraphs.
                           if (_endVisible)
                             Center(
                               child: Padding(
