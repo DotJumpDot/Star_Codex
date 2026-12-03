@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../core/providers.dart';
 import '../../data/storage/cover_urls.dart';
 import '../../data/storage/image_pipeline.dart';
+import '../cover_hero.dart';
 
 // Kept re-exported: cover_urls.dart is the single implementation (shared
 // with the data-layer History cover repair).
@@ -57,6 +58,7 @@ class CoverThumb extends ConsumerStatefulWidget {
     this.fallbacks = const [],
     this.width = 64,
     this.height = 92,
+    this.heroSeriesId,
   });
 
   final String url;
@@ -67,6 +69,11 @@ class CoverThumb extends ConsumerStatefulWidget {
 
   final double width;
   final double height;
+
+  /// When set, the LOADED image takes part in the cover → detail flight
+  /// (`CoverHero`); a placeholder never flies. The blob path is remembered
+  /// so the detail skeleton can show it in its first frame.
+  final int? heroSeriesId;
 
   @override
   ConsumerState<CoverThumb> createState() => _CoverThumbState();
@@ -124,7 +131,7 @@ class _CoverThumbState extends ConsumerState<CoverThumb> {
         final result = snap.data;
         if (result == null) return _placeholder(context);
         final file = File(p.join(libraryDir.path, result.path));
-        return Image.file(
+        Widget image = Image.file(
           file,
           width: widget.width,
           height: widget.height,
@@ -132,6 +139,12 @@ class _CoverThumbState extends ConsumerState<CoverThumb> {
           cacheWidth: thumbDecodeWidth(context, widget.width),
           errorBuilder: (_, _, _) => _placeholder(context),
         );
+        final heroId = widget.heroSeriesId;
+        if (heroId != null) {
+          CoverHero.rememberPath(heroId, file.path);
+          image = CoverHero.wrap(context, seriesId: heroId, child: image);
+        }
+        return image;
       },
     );
   }

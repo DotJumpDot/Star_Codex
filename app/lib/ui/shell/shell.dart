@@ -68,9 +68,17 @@ class _NavigationShellState extends ConsumerState<NavigationShell> {
               index: index,
               children: [
                 for (var i = 0; i < NavigationShell._pages.length; i++)
-                  _visited.contains(i)
-                      ? NavigationShell._pages[i]
-                      : const SizedBox.shrink(),
+                  // Only the VISIBLE tab's cover heroes may fly: every
+                  // visited tab stays mounted, and a tag must exist once
+                  // per route (the same series can sit in Library AND in
+                  // Browse) — the hero collector skips disabled HeroModes
+                  // but NOT offstage widgets (CoverHero).
+                  HeroMode(
+                    enabled: i == index,
+                    child: _visited.contains(i)
+                        ? NavigationShell._pages[i]
+                        : const SizedBox.shrink(),
+                  ),
               ],
             ),
           ),

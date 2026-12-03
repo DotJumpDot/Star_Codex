@@ -58,6 +58,14 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final controller = ref.read(provider.notifier);
     final visible =
         sortGroups(filterGroups(state.groups, state.filters), state.filters.sort);
+    // Cover → detail flight (CoverHero): a tag may exist once per route,
+    // and two cards can enrich to the same series row — so only the FIRST
+    // card of each materialized series carries it.
+    final heroFirst = <int, int>{};
+    for (var i = 0; i < visible.length; i++) {
+      final id = visible[i].dbSeriesId;
+      if (id != null) heroFirst.putIfAbsent(id, () => i);
+    }
 
     final genreHeader =
         (state.mode == BrowseMode.genre &&
@@ -205,6 +213,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                             group: visible[i],
                             allGroups: state.groups,
                             sources: sources,
+                            heroSeriesId: switch (visible[i].dbSeriesId) {
+                              final id? when heroFirst[id] == i => id,
+                              _ => null,
+                            },
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 // Detail opens from a browse card too
@@ -213,8 +225,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                                 // (the previous nested-ProviderScope
                                 // override tripped riverpod's dependency
                                 // check — see PLAN_NOTES on-device QA).
-                                builder: (_) =>
-                                    DetailScreen.fromGroup(visible[i]),
+                                builder: (_) => DetailScreen.fromGroup(
+                                  visible[i],
+                                  heroSeriesId: visible[i].dbSeriesId,
+                                ),
                               ),
                             ),
                             onLongPress: () =>

@@ -17,11 +17,19 @@ import 'detail_skeleton.dart';
 /// Series detail (Plan/09). Opened with an id (library) or with the browse
 /// listing group ([DetailScreen.fromGroup] — the row materializes on load).
 class DetailScreen extends ConsumerStatefulWidget {
-  const DetailScreen({super.key, required this.seriesId}) : group = null;
-  const DetailScreen.fromGroup(this.group, {super.key}) : seriesId = null;
+  const DetailScreen({super.key, required this.seriesId})
+      : group = null,
+        heroSeriesId = null;
+
+  /// [heroSeriesId] — the browse group's already-known series row id: it
+  /// lets the loading skeleton show the remembered cover inside the
+  /// flight `Hero` in the very first frame (`CoverHero`).
+  const DetailScreen.fromGroup(this.group, {super.key, this.heroSeriesId})
+      : seriesId = null;
 
   final int? seriesId;
   final SearchGroup? group;
+  final int? heroSeriesId;
 
   /// Provider-family key; groups key by identity (row materializes).
   DetailKey get _key =>
@@ -95,7 +103,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     } else if (vm == null) {
       // Skeleton mirrors the loaded body's shape (Plan/08: skeletons, not
       // spinners) — the swap to real content doesn't relayout the page.
-      body = const DetailSkeleton();
+      // With a known series id it already shows the remembered cover
+      // inside the flight Hero (CoverHero): the flight can only start in
+      // this first frame.
+      body = DetailSkeleton(
+        coverSeriesId: widget.seriesId ?? widget.heroSeriesId,
+      );
     } else {
       // Children must talk to THIS screen's controller (DetailKey =
       // -1-keyed when opened from a browse card — vm.series.id would

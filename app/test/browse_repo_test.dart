@@ -839,6 +839,7 @@ void main() {
         ]);
         first.single.dbLastUpdatedMs = 1700000000000;
         first.single.dbType = 'manhwa';
+        first.single.dbSeriesId = 42; // cover → detail flight tag (2026-12-03)
         // A second page merges → every existing group is REBUILT; the
         // enriched fields must ride along or page-1 cards lose their dates.
         final merged = mergeGroupLists(first, [
@@ -846,6 +847,7 @@ void main() {
         ]);
         expect(merged.first.dbLastUpdatedMs, 1700000000000);
         expect(merged.first.dbType, 'manhwa');
+        expect(merged.first.dbSeriesId, 42);
       },
     );
 

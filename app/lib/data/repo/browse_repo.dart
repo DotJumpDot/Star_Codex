@@ -265,6 +265,7 @@ class BrowseRepo {
       ];
       final g = SearchGroup(members);
       g.dbStatus = row.status;
+      g.dbSeriesId = row.id;
       g.dbType = row.type;
       g.dbLastUpdatedMs = await seriesDao.lastUpdatedAt(row.id!);
       g.dbTags = await tagsDao.tagsOf(row.id!);
@@ -338,6 +339,7 @@ class BrowseRepo {
       final id = row?.id;
       if (row == null || id == null) continue;
       g.dbStatus = row.status;
+      g.dbSeriesId = id;
       g.dbType = row.type;
       g.dbLastUpdatedMs = stamps[id];
       g.dbTags = tags[id] ?? const [];
@@ -357,6 +359,7 @@ class BrowseRepo {
   /// this with the row id it ALREADY knows instead of re-guessing.
   Future<void> _applyRowToGroup(SearchGroup g, Series row) async {
     g.dbStatus = row.status;
+    g.dbSeriesId = row.id;
     g.dbType = row.type;
     g.dbLastUpdatedMs = await seriesDao.lastUpdatedAt(row.id!);
     g.dbTags = await tagsDao.tagsOf(row.id!);

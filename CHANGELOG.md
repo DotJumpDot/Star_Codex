@@ -2,6 +2,19 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Feature: cover → detail transition. Tapping a cover in the
+  Library grid/list — or on a Browse card of a series already in the
+  database — now flies the cover into the detail page instead of only
+  sliding the page in (`ui/cover_hero.dart`). The flight needs a Hero in
+  the detail's first frame, which is its loading skeleton, so every cover
+  rendered from a blob file remembers its path and the skeleton paints it
+  inside the Hero until the real cover takes over. Invariants pinned by
+  tests: the shell wraps every tab in `HeroMode(enabled: visible)` because
+  Flutter's hero collector skips disabled HeroModes but not offstage
+  widgets (visited tabs stay mounted — one series can be in Library AND
+  Browse), and the Browse list hands the tag to the first card per series
+  only (one tag per route). Placeholders never fly; "remove animations"
+  disables the flight. 404 tests green, analyze clean.
 - 2026-12-03 — Docs: site research archive `Docs/Reseach/` + the batch
   plan (PLAN_NOTES "2026-12-03"). Live-probe specs for the Webtoon tab
   (webtoons.com/th) and the seven Bookstore sites (kairew, readtoon,

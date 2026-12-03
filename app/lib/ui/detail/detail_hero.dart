@@ -11,6 +11,7 @@ import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/series_repo.dart';
 import '../browse/cover_thumb.dart' show CoverThumb, thumbDecodeWidth;
 import '../browse/source_palette.dart';
+import '../cover_hero.dart';
 import '../reader/reader_router.dart';
 import 'cover_viewer.dart';
 import 'detail_controller.dart';
@@ -55,15 +56,33 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
         builder: (context, snap) {
           final path = snap.data?.path;
           if (path == null) return _fallback(context, ref);
+          final file = File('${dir.path}/$path');
+          final id = widget.vm.series.id;
+          if (id != null) CoverHero.rememberPath(id, file.path);
           return _tappable(
-            Image.file(
-              File('${dir.path}/$path'),
-              width: 96,
-              height: 136,
-              fit: BoxFit.cover,
-              cacheWidth: thumbDecodeWidth(context, 96),
-              errorBuilder: (_, _, _) => _fallback(context, ref),
-            ),
+            // Destination of the cover → detail flight (CoverHero) — the
+            // loading skeleton already showed this file under the same tag.
+            id == null
+                ? Image.file(
+                    file,
+                    width: 96,
+                    height: 136,
+                    fit: BoxFit.cover,
+                    cacheWidth: thumbDecodeWidth(context, 96),
+                    errorBuilder: (_, _, _) => _fallback(context, ref),
+                  )
+                : CoverHero.wrap(
+                    context,
+                    seriesId: id,
+                    child: Image.file(
+                      file,
+                      width: 96,
+                      height: 136,
+                      fit: BoxFit.cover,
+                      cacheWidth: thumbDecodeWidth(context, 96),
+                      errorBuilder: (_, _, _) => _fallback(context, ref),
+                    ),
+                  ),
           );
         },
       );
@@ -95,6 +114,8 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
         if (l.coverUrl != null && l.coverUrl != vm.coverUrl)
           (l.coverUrl!, refererFor(l.sourceId)),
     ];
+    // Fallback covers join the flight too once they have loaded.
+    final heroId = vm.series.id;
     if (vm.coverUrl != null && vm.coverReferer != null) {
       return _tappable(
         CoverThumb(
@@ -103,6 +124,7 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
           fallbacks: fallbacks,
           width: 96,
           height: 136,
+          heroSeriesId: heroId,
         ),
       );
     }
@@ -114,6 +136,7 @@ class _DetailCoverState extends ConsumerState<DetailCover> {
           fallbacks: fallbacks.skip(1).toList(),
           width: 96,
           height: 136,
+          heroSeriesId: heroId,
         ),
       );
     }

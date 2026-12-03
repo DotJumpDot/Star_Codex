@@ -11,7 +11,7 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
 |---|---|---|
 | 0 | Research archive (`Docs/Reseach/`) + batch plan (PLAN_NOTES) | committed |
 | 1 | Nekopost feed (type `n` + AI lists) + Browse filter sheet (lazy tag cloud + search, multi-select Type, hide 18+/AI, "… 18+ / AI" type chips) | committed — 403 tests, analyze clean |
-| 2 | Cover-to-detail `Hero` transition (Library → detail first, then Browse) | not started |
+| 2 | Cover-to-detail `Hero` transition (Library → detail first, then Browse) | committed — 404 tests, analyze clean |
 | 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | not started |
 | 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | not started — spec ready: [webtoons.md](webtoons.md) |
 | 5 | Bookstore tab (7 sites, free chapters only, sort by update, yaoi filter) | not started — specs ready for kairew, readtoon, pengi, duckki, readrealm, chaply |

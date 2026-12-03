@@ -27,6 +27,7 @@ class ResultCard extends StatelessWidget {
     required this.sources,
     required this.onTap,
     required this.onLongPress,
+    this.heroSeriesId,
   });
 
   final SearchGroup group;
@@ -39,6 +40,12 @@ class ResultCard extends StatelessWidget {
 
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+
+  /// Set by the list when this card is the FIRST one of its materialized
+  /// series: its loaded cover then joins the cover → detail flight
+  /// (`CoverHero`). Null for every other card — a tag may exist once per
+  /// route.
+  final int? heroSeriesId;
 
   String? _typeLabel(BuildContext context, String? type) => switch (type) {
     'manga' => t(context, 'browse.type_short.manga'),
@@ -108,7 +115,11 @@ class ResultCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Cover(group: group, primary: primary),
+                  _Cover(
+                    group: group,
+                    primary: primary,
+                    heroSeriesId: heroSeriesId,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: LayoutBuilder(
@@ -288,10 +299,15 @@ class ResultCard extends StatelessWidget {
 /// overlay chips (site count + corner type chip removed, user QA
 /// 2026-10-18: the type chip moved into the right-side chip row).
 class _Cover extends StatelessWidget {
-  const _Cover({required this.group, required this.primary});
+  const _Cover({
+    required this.group,
+    required this.primary,
+    this.heroSeriesId,
+  });
 
   final SearchGroup group;
   final BrowseCandidate primary;
+  final int? heroSeriesId;
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +332,7 @@ class _Cover extends StatelessWidget {
         ],
         width: 92,
         height: 128,
+        heroSeriesId: heroSeriesId,
       );
     } else if ((group.dbCoverUrl ?? '').isNotEmpty) {
       cover = CoverThumb(
@@ -323,6 +340,7 @@ class _Cover extends StatelessWidget {
         referer: group.dbCoverReferer ?? '',
         width: 92,
         height: 128,
+        heroSeriesId: heroSeriesId,
       );
     } else {
       cover = Container(

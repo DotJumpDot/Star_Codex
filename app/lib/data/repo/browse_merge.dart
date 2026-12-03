@@ -97,6 +97,11 @@ class SearchGroup {
   /// (user request 2026-10-22: short-title cards had a dead gap there).
   String? dbDescription;
 
+  /// Row id of the materialized series this card enriched to (nullable —
+  /// listing-only series have none). The browse card's cover joins the
+  /// cover → detail flight only when this is known (`CoverHero`).
+  int? dbSeriesId;
+
   /// Cover from the materialized series' links (BrowseRepo.enrichGroups).
   /// Listing tiles can point at dead/AVIF files while a sibling site's
   /// cover works — after cross-probe links one, the card renders it from
@@ -206,6 +211,7 @@ void _carryEnrichment(SearchGroup dst, SearchGroup src) {
   dst.dbCoverUrl = src.dbCoverUrl;
   dst.dbCoverReferer = src.dbCoverReferer;
   dst.dbDescription = src.dbDescription;
+  dst.dbSeriesId = src.dbSeriesId;
 }
 
 /// Merge [incoming] candidates into [existing] groups (Plan/07 §2):

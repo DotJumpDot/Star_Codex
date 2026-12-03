@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../browse/cover_thumb.dart' show thumbDecodeWidth;
+import '../cover_hero.dart';
 
 /// Static skeleton mirroring the loaded detail body — hero row (cover +
 /// title lines + pill chips), action row, chapter search, chapter rows —
@@ -6,7 +11,12 @@ import 'package:flutter/material.dart';
 /// browse skeleton (Plan/08): flat surfaceContainerHighest blocks,
 /// deliberately NOT animated so widget tests stay FakeAsync-safe.
 class DetailSkeleton extends StatelessWidget {
-  const DetailSkeleton({super.key});
+  const DetailSkeleton({super.key, this.coverSeriesId});
+
+  /// Series row id when the caller already knows it (library card, an
+  /// enriched browse card): a previously rendered cover of that series is
+  /// shown inside the flight `Hero` right in this first frame.
+  final int? coverSeriesId;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +38,37 @@ class DetailSkeleton extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
           ),
         );
+    Widget coverPlaceholder() => Container(
+          width: 96,
+          height: 136,
+          decoration: BoxDecoration(
+            color: shade,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+
+    // Cover slot: the remembered cover flies in (CoverHero) when the
+    // series id is known and one of its covers was rendered before.
+    final id = coverSeriesId;
+    final remembered = id == null ? null : CoverHero.pathFor(id);
+    final Widget cover = id == null || remembered == null
+        ? coverPlaceholder()
+        : SizedBox(
+            width: 96,
+            height: 136,
+            child: CoverHero.wrap(
+              context,
+              seriesId: id,
+              child: Image.file(
+                File(remembered),
+                width: 96,
+                height: 136,
+                fit: BoxFit.cover,
+                cacheWidth: thumbDecodeWidth(context, 96),
+                errorBuilder: (_, _, _) => coverPlaceholder(),
+              ),
+            ),
+          );
 
     return Column(
       children: [
@@ -37,14 +78,7 @@ class DetailSkeleton extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 96,
-                height: 136,
-                decoration: BoxDecoration(
-                  color: shade,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
+              cover,
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

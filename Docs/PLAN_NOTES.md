@@ -2240,9 +2240,22 @@ whole batch; each unit lands as its own checklist commit):
   picker (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, `application/
   json`) and writes/reads the chosen document; Dart builds and parses the
   JSON. No pub dependency is added.
-- **Cover transition.** Library grid/list → detail first (stable series
-  id tag), then Browse once its tag can be matched safely; the flight
-  honors the system "remove animations" setting. Reader pushes of the
-  detail screen have no source hero and keep the plain route.
+- **Cover transition.** `ui/cover_hero.dart` (`CoverHero`): tag
+  `series-cover-<seriesId>`; a cover that renders from a known blob file
+  remembers its path, and the detail SKELETON paints that file inside the
+  Hero — the flight can only start in the route's first frame, and that
+  frame is the skeleton (the series row loads right after the push).
+  Sources: Library grid/list covers (`library_card.dart`) and Browse
+  cards whose group is already materialized (`SearchGroup.dbSeriesId`,
+  set by the DB enrichment and carried across merges); an un-materialized
+  Browse card opens with the plain transition. Two hard invariants from
+  the SDK: the hero collector skips a DISABLED `HeroMode` but NOT
+  offstage widgets, so the shell wraps every tab in
+  `HeroMode(enabled: i == index)` (visited tabs stay mounted — the same
+  series can sit in Library AND Browse); and a tag may exist once per
+  route, so the Browse list gives it to the FIRST card of each series
+  only. Placeholders never fly (only the loaded image is wrapped); the
+  system "remove animations" setting disables the flight. Reader pushes
+  of the detail screen have no source hero and keep the plain route.
 - **Sources seed.** New sources append to `_seededSources` with a db
   version bump (the v11/v13/v14 pattern) and ship enabled.

@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/library_cards.dart';
 import '../browse/cover_thumb.dart' show CoverThumb, thumbDecodeWidth;
+import '../cover_hero.dart';
 
 /// Library grid card (Plan/12 §3): cover, 1-line Thai title, green
 /// "N ตอนใหม่" badge (visit-reset, db v4), progress hairline, downloaded
@@ -233,13 +234,22 @@ class _CardCoverState extends ConsumerState<_CardCover> {
       builder: (context, snap) {
         final path = snap.data?.path;
         if (path == null) return _fallback(context);
-        return Image.file(
-          File('${dir.path}/$path'),
-          width: widget.width,
-          height: widget.height,
-          fit: BoxFit.cover,
-          cacheWidth: thumbDecodeWidth(context, widget.width),
-          errorBuilder: (_, _, _) => _fallback(context),
+        final file = File('${dir.path}/$path');
+        // The LOADED blob takes part in the cover → detail flight; the
+        // path is remembered so the detail skeleton can show it in the
+        // frame the route is pushed (CoverHero).
+        CoverHero.rememberPath(widget.card.seriesId, file.path);
+        return CoverHero.wrap(
+          context,
+          seriesId: widget.card.seriesId,
+          child: Image.file(
+            file,
+            width: widget.width,
+            height: widget.height,
+            fit: BoxFit.cover,
+            cacheWidth: thumbDecodeWidth(context, widget.width),
+            errorBuilder: (_, _, _) => _fallback(context),
+          ),
         );
       },
     );
@@ -253,6 +263,7 @@ class _CardCoverState extends ConsumerState<_CardCover> {
         referer: card.coverReferer!,
         width: widget.width,
         height: widget.height,
+        heroSeriesId: card.seriesId,
       );
     }
     return Container(
