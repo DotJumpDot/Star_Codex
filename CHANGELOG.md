@@ -2,6 +2,32 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Docs: site research archive `Docs/Reseach/` + the batch
+  plan (PLAN_NOTES "2026-12-03"). Live-probe specs for the Webtoon tab
+  (webtoons.com/th) and the seven Bookstore sites (kairew, readtoon,
+  readaivel, pengi, readrealm, duckki, chaply) plus a nekopost feed note,
+  the research briefs, the probe scripts and the raw captures (packed).
+  Every spec records the free-vs-locked marker, the adult marker and the
+  reader path; readaivel's reader needs a Turnstile-gated session (open
+  question), readtoon's pages are client-side AES-encrypted.
+- 2026-12-03 — Fix: nekopost AI/novel feed + Browse filter sheet. (1)
+  Nekopost `/novel` and `/ai_project` now reach the feed: `project/latest`
+  excludes AI projects entirely (0 of 50 AI novels / 0 of 8 AI comics
+  there — they only ever came through search, which is why AI comics
+  looked fine), and the type `n` novels were never requested. `latest()`
+  merges m + f + n with `project/list/ai` (comics `cm` + novels `fn`,
+  `MAJOR_AI`), deduplicated by pid; detail flags `flgMature` / `aiLevel`
+  become stored `18+` / `AI` tags. (2) The Browse filter sheet opened
+  laggy — it built a `FilterChip` per stored tag inside a non-lazy `Wrap`
+  (hundreds at once). With many tags the sheet now splits into a scrolling
+  header and a fixed tag pane whose cloud is built lazily row by row, with
+  a search field that lives outside the scroll views (focusing a field
+  inside one scrolls its results away). (3) Type is multi-select
+  (`BrowseFilters.types`), and "hide 18+" / "hide AI" checkboxes (default
+  off) sit above Status. (4) A title that the listing or a stored tag
+  marks adult/AI shows "… 18+" / "… AI" on its type chip
+  (`SourceSeries.isAdult` / `isAi`, `SearchGroup.isAdult` / `isAi`).
+  403 tests green, analyze clean.
 - 2026-12-01 — Release: v1.8.1 — version 1.8.1+32. Bug-fix release on top
   of v1.8.0: Manghaha (18+ tab) covers now read the lazy `data-src` (no
   more grey "HIT-MANGA" posters), History covers repair themselves from the

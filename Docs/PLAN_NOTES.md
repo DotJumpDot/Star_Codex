@@ -2158,3 +2158,91 @@ Tests: manghaha lazy-tile parsing, `SlotListDelegate` extent + far jump +
 live height fix-up, `coverForSeries` miss → repair → warm hit → LRU
 eviction → repair again. 394 tests green, analyze clean. **Shipped as
 v1.8.1** (versionCode 32, release commit 49ead6f).
+
+## 2026-12-03 — Webtoon + Bookstore tabs, filter rework, backup file, cover transition, nekopost AI
+
+User requests of 2026-12-03 (binding decisions, one go-ahead covering the
+whole batch; each unit lands as its own checklist commit):
+
+1. **Webtoon tab** — webtoons.com/th as its own drawer tab, free episodes
+   only, searchable from the global search overlay.
+2. **Bookstore tab** ("Browse Bookstore") — coin-shop style sites; the app
+   reads FREE chapters only, sorted by update, every catalog category of a
+   site in one tab (18+, novels and manhwa are NOT split into separate
+   tabs), and the yaoi filter applies. Sites: kairew.com, readtoon.com,
+   readaivel.com, pengi.co, readrealm.co, duckki.net, chaply.net.
+3. **Cover-to-detail transition** — a shared-element (`Hero`) flight from
+   the cover to the detail page.
+4. **Backup file** — ONE text file (JSON) holding library / favorites /
+   categories / reading history + progress / settings; no images; import
+   on another phone restores it.
+5. **Nekopost** — add `/novel` and `/ai_project` (Novel AI included) to
+   what the app pulls; keep `/manga` and `/original_novel`; `/comic` stays
+   out (user: newbie artists, not of interest).
+6. **Browse filter sheet** — it opens laggy (too many tag chips); Type
+   must be multi-select; a "hide 18+" checkbox (default OFF, placed above
+   Status); and a title's type chip reads "Manhwa 18+" / "Novel 18+" when
+   it is KNOWN to be adult — never guessed.
+7. Per-site research specs are kept in `Docs/Research/<site>.md` for
+   future sessions.
+
+### Decisions
+
+- **Scopes and tabs.** `BrowseScope` gains `webtoon` and `bookstore`;
+  `webtoonSourceIds` / `bookstoreSourceIds` mirror `mixSourceIds`. Each
+  scope gets its own `BrowseController` (same pattern as Mix). Drawer order
+  becomes Browse(0) · Mix(1) · 18+(2) · Webtoon(3) · Bookstore(4) ·
+  Library(5) · History(6) · Offline(7) · Settings(8) — browse-type tabs
+  stay together. `kTab*` (core/providers.dart), `NavigationShell._pages`
+  and `browseScopeForTab` (search_overlay.dart) MUST stay in sync; the tab
+  index is not persisted, so nothing migrates.
+- **Free chapters only (decision D, 2026-10-23, unchanged).** An adapter
+  EXCLUDES locked episodes from the chapter list (the Toonary `premium`
+  precedent) and never requests locked content. No paywall, login or
+  Cloudflare circumvention anywhere in this batch.
+- **Adult flag.** `SourceSeries.isAdult` (listing) is the only new field
+  adapters set when the site says so. A browse card is adult when any
+  member's listing flag is set OR the stored tags match `adultMarkers`
+  (`18+`, adult, mature, smut, hentai, nsfw, r18, เฉพาะผู้ใหญ่). The type
+  chip gets a " 18+" suffix only then. `BrowseFilters.hideAdult` drops
+  those cards (session-only, default off).
+- **Type multi-select.** `BrowseFilters.types` (a set; empty = off)
+  replaces the single `type`.
+- **Filter-sheet lag.** The Tags section built one `FilterChip` per tag
+  name in the DB inside a non-lazy `Wrap` — hundreds of chips laid out
+  synchronously at open and again on every toggle. The tag cloud is now
+  built lazily row by row, with a search field and selected tags pinned.
+- **Yaoi filter.** `mix_hide_yaoi` (default on) now also guards the
+  Bookstore tab — the user asked for the same filter there.
+- **Nekopost feed.** `project/latest` EXCLUDES AI projects entirely
+  (probed 2026-12-03: 0 of 50 AI novels and 0 of 8 AI comics appear in the
+  regular feeds; AI titles only reach the app through search today).
+   `/novel` = type `n`, `/original_novel` = `f`, `/manga` = `m`,
+   `/comic` = `c`. `latest()` now merges `project/latest` for m + f + n
+   with `project/list/ai` (`type` `cm` comics + `fn` novels,
+   `aiLevel: MAJOR_AI`, `sort: latest`), deduplicated by pid. AI rows use
+   `latestRelease` as the update stamp and `latestChapterNo` as the
+   chapter hint.
+- **Backup format** (`format: "starcodex-backup"`, `version: 1`, a single
+  JSON text file): `settings` (every key), `categories`, and `series` —
+   each with title/type/status/description, tags, category names, library
+   membership (favorite ladder, added_at, last_seen_at), its source links
+   (source id, url, source title, cover URL, last chapter/updated stamps)
+   and the chapters that carry read progress or history (source, number,
+   title, url, page index, completed, read_at, times read). No blobs, no
+  page lists, no downloads. Import MERGES (never deletes): series by
+  `title_norm`, links upserted with `fetched_at = 0` so the next detail
+  open refreshes them, chapter rows inserted with `ConflictAlgorithm.
+  ignore` so existing local progress always wins, library/category rows
+  unioned. Covers and pages re-download from the stored URLs.
+- **File access without a new dependency.** A tiny method channel
+  (`star_codex/backup`) in `MainActivity.kt` opens Android's document
+  picker (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, `application/
+  json`) and writes/reads the chosen document; Dart builds and parses the
+  JSON. No pub dependency is added.
+- **Cover transition.** Library grid/list → detail first (stable series
+  id tag), then Browse once its tag can be matched safely; the flight
+  honors the system "remove animations" setting. Reader pushes of the
+  detail screen have no source hero and keep the plain route.
+- **Sources seed.** New sources append to `_seededSources` with a db
+  version bump (the v11/v13/v14 pattern) and ship enabled.
