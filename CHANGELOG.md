@@ -2,6 +2,23 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Feature: Bookstore tab. Six Thai coin-shop platforms in one
+  drawer tab (`BrowseScope.bookstore`, db v16): kairew, readtoon, pengi,
+  duckki, readrealm, chaply — webtoons and novels, normal + 18+ side by
+  side. **Free chapters only**: every adapter drops locked (coin) episodes
+  from the chapter list and never requests one. Each site's own update
+  order feeds the tab; adult titles carry the 18+ marker ("Manhwa 18+" /
+  "Novel 18+" chips, hide-18+ filter), and the yaoi filter now covers
+  Bookstore as well (same Settings switch). Supporting changes:
+  `SessionCookies` — a narrow per-site anonymous cookie store inside
+  `SafeHttp` (kairew's episode images require the session pair its reader
+  page sets; readtoon's 18+ catalog requires the guest age cookie); the
+  cronet lane now encodes a JSON POST body instead of silently dropping
+  it; the Bookstore feed interleaves the sources round-robin and lets an
+  undated card (kairew lists no timestamps) sort inside its own round
+  instead of sinking under every dated card (ordering only — no date is
+  shown for it); the six sites' image CDNs are image-class. readaivel is
+  not included: its reader is gated by a Cloudflare Turnstile session.
 - 2026-12-03 — Feature: Webtoon tab. webtoons.com/th gets its own drawer
   tab (`BrowseScope.webtoon`, db v15 seeds the `webtoon` source). The feed
   is the site's own update order — the day's Originals schedule plus the

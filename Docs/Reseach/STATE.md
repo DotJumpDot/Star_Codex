@@ -14,7 +14,7 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
 | 2 | Cover-to-detail `Hero` transition (Library → detail first, then Browse) | committed — 404 tests, analyze clean |
 | 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | committed — 7 tests (6 repo/codec + 1 widget), Kotlin compiled |
 | 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | committed — 535 tests, analyze clean. Known limits: detail costs 1 request per 10 chapters (uncapped), Canvas genre pages 2+ are ignored by the site (single page), no timestamps on genre/search cards |
-| 5 | Bookstore tab (6 sites, free chapters only, sort by update, yaoi filter) | adapters written by workers, not yet wired — readaivel left out (Turnstile-gated reader) |
+| 5 | Bookstore tab (6 sites, free chapters only, sort by update, yaoi filter) | committed — 546 tests, analyze clean. `SessionCookies` store added (kairew images, readtoon adult cookie); readaivel left out (Turnstile-gated reader). Not yet verified on a phone: kairew page images with the session pair through the app, the Cloudflare-fronted APIs (pengi/duckki) on the WAF ladder |
 | 6 | Docs sync (SOURCES, PLAN_NOTES, HANDOFF, CHANGELOG, README, AGENTS) | at the end |
 
 ## Unit 1 — what landed (files)
@@ -100,6 +100,12 @@ plus one test file + fixtures. Verification numbers are the workers' own.
 | `readrealm` | `readrealm_source.dart`, `readrealm_parse.dart` | 15 | `book_chapter_price == "0"` | `book_rating == "NC"` | Feed = 4 requests/page (2 type searches + 2 stamp windows); detail 1 + chapters/50. |
 | `chaply` | `chaply_source.dart`, `chaply_parse.dart`, `chaply_font.dart` | 16 | `isFree` | `contentRating != NORMAL` | Novels are font-ciphered (53-entry PUA→Thai table, 40/40 on sampled chapters). Needs a browser UA (SafeHttp default passes). |
 | readaivel | — | — | — | — | **Not adapted**: the reader needs a Cloudflare-Turnstile guest session. Left out of Bookstore. |
+
+Resolved while wiring unit 5: the two cookie blockers (kairew episode
+images, readtoon's 18+ catalog) are handled by
+`app/lib/core/net/session_cookies.dart` — a per-site anonymous cookie
+store enrolled by the two adapters; `SafeHttp` sends it on the direct
+and cronet lanes and absorbs `Set-Cookie` on the way back.
 
 ## Decisions still open (ask the user once units 4–5 are reached)
 

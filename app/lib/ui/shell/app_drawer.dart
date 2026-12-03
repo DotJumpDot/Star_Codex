@@ -30,6 +30,10 @@ class AppNavDrawer extends ConsumerWidget {
       // WEBTOON (2026-12-03) — webtoons.com/th: free Originals + Canvas
       // in their own feed universe (a single source, no novels).
       (Icons.view_day_outlined, Icons.view_day, 'tab.webtoon'),
+      // Bookstore (2026-12-03) — Thai coin-shop platforms in one feed:
+      // webtoons + novels, normal + 18+ side by side, FREE chapters only.
+      // Yaoi is filtered by default like on Mix (`mix_hide_yaoi`).
+      (Icons.storefront_outlined, Icons.storefront, 'tab.bookstore'),
       (Icons.collections_bookmark_outlined, Icons.collections_bookmark,
           'tab.library'),
       (Icons.history_outlined, Icons.history, 'tab.history'),

@@ -423,16 +423,32 @@ List<SearchGroup> filterGroups(List<SearchGroup> groups, BrowseFilters f) {
 /// re-emit must not shuffle undated ties. Groups whose key is unknown
 /// (no date yet / no chapter hint) sink to the bottom in BOTH directions
 /// rather than claiming to be newest/oldest/most/fewest.
-List<SearchGroup> sortGroups(List<SearchGroup> groups, BrowseSortOrder order) {
+///
+/// [undatedFollowNeighbours] (Bookstore feed, 2026-12-03) replaces that
+/// sinking rule: kairew's listing carries no stamps at all, so every
+/// kairew card would land under every dated card. An undated card then
+/// takes the key of the nearest DATED card before it in feed order (the
+/// first dated card for a leading run) — with the sources interleaved
+/// round-robin that is the card of its own "round", so it sorts where it
+/// was served. Ordering only: the card still shows no date.
+List<SearchGroup> sortGroups(
+  List<SearchGroup> groups,
+  BrowseSortOrder order, {
+  bool undatedFollowNeighbours = false,
+}) {
   if (order == BrowseSortOrder.popular) {
     // Server ordering (feed fetch param): show it through untouched —
     // a client re-sort would erase the popularity order.
     return groups;
   }
   final positions = List<int>.generate(groups.length, (i) => i);
+  final keys = [
+    for (final g in groups) _sortKey(g, order),
+  ];
+  if (undatedFollowNeighbours) _borrowNeighbourKeys(keys);
   int compare(int a, int b) {
-    final ka = _sortKey(groups[a], order);
-    final kb = _sortKey(groups[b], order);
+    final ka = keys[a];
+    final kb = keys[b];
     if (ka == null && kb == null) return a.compareTo(b);
     if (ka == null) return 1;
     if (kb == null) return -1;
@@ -445,6 +461,19 @@ List<SearchGroup> sortGroups(List<SearchGroup> groups, BrowseSortOrder order) {
 
   positions.sort(compare);
   return [for (final i in positions) groups[i]];
+}
+
+/// In place: every null takes the previous non-null (see [sortGroups]).
+void _borrowNeighbourKeys(List<int?> keys) {
+  var last = keys.firstWhere((k) => k != null, orElse: () => null);
+  for (var i = 0; i < keys.length; i++) {
+    final k = keys[i];
+    if (k != null) {
+      last = k;
+    } else if (last != null) {
+      keys[i] = last;
+    }
+  }
 }
 
 int? _sortKey(SearchGroup g, BrowseSortOrder order) {

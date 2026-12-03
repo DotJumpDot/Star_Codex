@@ -22,9 +22,11 @@ import 'source_filter.dart';
 ///
 /// [scope] picks the source universe: `main` (Search tab), `mix` (the
 /// Search Mix tab — mangary/whytoon, normal+18+ side by side with the
-/// default-on yaoi filter), `adult` (the Doujin 18+ page). Each scope
-/// has its own controller so feeds/search/site sheets never leak across
-/// tabs (user request 2026-10-19 + 2026-10-28).
+/// default-on yaoi filter), `adult` (the Doujin 18+ page), `webtoon`
+/// (webtoons.com/th), `bookstore` (coin shops, free chapters only, also
+/// with the yaoi filter — 2026-12-03). Each scope has its own controller
+/// so feeds/search/site sheets never leak across tabs (user request
+/// 2026-10-19 + 2026-10-28 + 2026-12-03).
 class BrowseScreen extends ConsumerStatefulWidget {
   const BrowseScreen({super.key, this.scope = BrowseScope.main});
 
@@ -56,8 +58,12 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
         .toList(growable: false);
     final repo = ref.watch(browseRepoProvider);
     final controller = ref.read(provider.notifier);
-    final visible =
-        sortGroups(filterGroups(state.groups, state.filters), state.filters.sort);
+    final visible = sortGroups(
+      filterGroups(state.groups, state.filters),
+      state.filters.sort,
+      // Bookstore feed: undated cards sort inside their own round.
+      undatedFollowNeighbours: controller.fairUndated,
+    );
     // Cover → detail flight (CoverHero): a tag may exist once per route,
     // and two cards can enrich to the same series row — so only the FIRST
     // card of each materialized series carries it.

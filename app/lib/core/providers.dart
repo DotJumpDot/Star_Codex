@@ -143,10 +143,11 @@ const kTabBrowse = 0;
 const kTabMix = 1;
 const kTabAdult = 2;
 const kTabWebtoon = 3;
-const kTabLibrary = 4;
-const kTabHistory = 5;
-const kTabOffline = 6;
-const kTabSettings = 7;
+const kTabBookstore = 4;
+const kTabLibrary = 5;
+const kTabHistory = 6;
+const kTabOffline = 7;
+const kTabSettings = 8;
 
 /// Global header search overlay (slides over every tab from the top
 /// right; submit jumps to Browse and runs the merged search).

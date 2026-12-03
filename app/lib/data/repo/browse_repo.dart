@@ -103,6 +103,7 @@ class BrowseRepo {
     bool popular = false,
     bool hideYaoi = false,
     Future<void> Function(BrowsePage partial)? onPartial,
+    bool interleave = false,
   }) async {
     final active = _active(onlySourceIds);
     // Progressive first paint (user report 2026-10-28: first feed took
@@ -137,7 +138,10 @@ class BrowseRepo {
         // bulk (4 queries) — the await is milliseconds.
         await onPartial(
           BrowsePage(
-            groups: mergeIntoGroups(const [], _candidates(snapshot)),
+            groups: mergeIntoGroups(
+              const [],
+              _candidates(snapshot, interleave: interleave),
+            ),
             failures: _failures(snapshot),
           ),
         );
@@ -147,7 +151,10 @@ class BrowseRepo {
       if (hideYaoi) _dropYaoi(results);
       await _stickifyStamps(results);
       return BrowsePage(
-        groups: mergeIntoGroups(const [], _candidates(results)),
+        groups: mergeIntoGroups(
+          const [],
+          _candidates(results, interleave: interleave),
+        ),
         failures: _failures(results),
       );
     }
@@ -162,7 +169,10 @@ class BrowseRepo {
     // probed 2026-10-20); sources are interleaved (Plan/05 drift
     // addendum — listings carry no timestamps to sort by).
     return BrowsePage(
-      groups: mergeIntoGroups(const [], _candidates(results)),
+      groups: mergeIntoGroups(
+        const [],
+        _candidates(results, interleave: interleave),
+      ),
       failures: _failures(results),
     );
   }
@@ -652,9 +662,26 @@ class BrowseRepo {
     );
   }
 
-  List<BrowseCandidate> _candidates(List<_SourceResult> results) => [
-    for (final r in results)
-      for (final item in r.items)
+  /// Feed order of the merged page. Concatenated per source by default
+  /// (the stamp sort re-orders it anyway). [interleave] = round-robin
+  /// (source 1's first card, source 2's first card, …, then the second
+  /// round) — the Bookstore feed (2026-12-03), where kairew's cards carry
+  /// no stamps and must sort inside their own round (see `sortGroups`).
+  List<BrowseCandidate> _candidates(
+    List<_SourceResult> results, {
+    bool interleave = false,
+  }) {
+    final ordered = <(_SourceResult, SourceSeries)>[
+      if (!interleave)
+        for (final r in results)
+          for (final item in r.items) (r, item)
+      else
+        for (var i = 0; _hasRound(results, i); i++)
+          for (final r in results)
+            if (i < r.items.length) (r, r.items[i]),
+    ];
+    return [
+      for (final (r, item) in ordered)
         BrowseCandidate(
           sourceId: r.source.id,
           referer: r.source.referer,
@@ -667,7 +694,11 @@ class BrowseRepo {
           isAdult: item.isAdult,
           isAi: item.isAi,
         ),
-  ];
+    ];
+  }
+
+  static bool _hasRound(List<_SourceResult> results, int i) =>
+      results.any((r) => i < r.items.length);
 
   List<SourceFailure> _failures(List<_SourceResult> results) => [
     for (final r in results)

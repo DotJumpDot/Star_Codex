@@ -53,9 +53,9 @@ void main() {
     expect(expected.difference(names), isEmpty, reason: 'missing tables');
   });
 
-  test('seeds all twenty-one sources', () async {
+  test('seeds all twenty-seven sources', () async {
     final rows = await db.query('sources', orderBy: 'sort');
-    expect(rows.length, 21);
+    expect(rows.length, 27);
     final byId = {for (final r in rows) r['id'] as String: r};
     expect(byId['slow-manga']!['base_url'], 'https://www.slow-manga.net');
     expect(byId['go-manga']!['adapter'], 'madara');
@@ -88,9 +88,22 @@ void main() {
     expect(byId['webtoon']!['adapter'], 'webtoon');
     expect(byId['webtoon']!['base_url'], 'https://www.webtoons.com');
     expect(byId['webtoon']!['enabled'], 1);
-    // A later seed must keep its position: the v15 migration seeds by
-    // list index (rows ≥ 20).
-    expect(rows.last['id'], 'webtoon');
+    // db v16 (2026-12-03): the Bookstore tab — six coin shops, pengi +
+    // duckki share the nuxtshop adapter.
+    expect(byId['kairew']!['adapter'], 'kairew');
+    expect(byId['readtoon']!['adapter'], 'readtoon');
+    expect(byId['pengi']!['adapter'], 'nuxtshop');
+    expect(byId['duckki']!['adapter'], 'nuxtshop');
+    expect(byId['readrealm']!['adapter'], 'readrealm');
+    expect(byId['chaply']!['adapter'], 'chaply');
+    expect(byId['chaply']!['enabled'], 1);
+    // The v15/v16 migrations seed by LIST INDEX (rows ≥ 20 / ≥ 21), so
+    // the tail of the seed list must keep its order.
+    expect(
+      [for (final r in rows.skip(20)) r['id'] as String],
+      ['webtoon', 'kairew', 'readtoon', 'pengi', 'duckki', 'readrealm',
+        'chaply'],
+    );
     expect(byId['manghaha']!['enabled'], 1);
     expect(byId['niceoppai']!['enabled'], 1);
     // db v9 (2026-10-23): every source seeds ON — the WAF ladder made
@@ -255,9 +268,41 @@ void main() {
     expect(rows.single['enabled'], 1);
     expect(
       {for (final r in await db.query('sources')) r['id'] as String},
-      hasLength(21),
-      reason: 'a v14 install ends with all 21 seeds',
+      hasLength(27),
+      reason: 'a v14 install ends with all 27 seeds',
     );
+    await db.close();
+  });
+
+  test('v15→v16: the six Bookstore sources appear on old installs',
+      () async {
+    await openTestDb(); // init sqflite ffi for direct file opens
+    final dbPath = p.join(
+      Directory.systemTemp.createTempSync('sc_mig16').path,
+      'mig.db',
+    );
+    final old = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    await old.setVersion(15);
+    await old.close();
+
+    final db = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    final rows = await db.query('sources', orderBy: 'sort');
+    final ids = [for (final r in rows) r['id'] as String];
+    expect(
+      ids.skip(20),
+      ['webtoon', 'kairew', 'readtoon', 'pengi', 'duckki', 'readrealm',
+        'chaply'],
+      reason: 'the bookstore seeds keep the list order (v15 row first)',
+    );
+    expect(rows.skip(21).every((r) => r['enabled'] == 1), isTrue);
     await db.close();
   });
 

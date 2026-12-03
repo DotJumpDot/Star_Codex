@@ -30,6 +30,16 @@ class RateLimiter {
     // (`webtoon-phinf.pstatic.net`) — a 187-image episode would otherwise
     // take 2+ minutes on the strict queue. Big CDN, no WAF.
     '.pstatic.net',
+    // Bookstore CDNs (2026-12-03): dotted entries match SUBDOMAINS only
+    // (the apex HTML/API hosts of pengi/duckki/readtoon stay strict);
+    // chaply serves its pages from img1…img4 under the same domain as
+    // its two-request-per-open API, so that one domain is all image-class.
+    'image5.kairew.com', // kairew (needs the session cookies too)
+    '.nobuild.pro', // readtoon w./wd. (Referer-locked)
+    '.pengi.co', // pengi sv01…sv10
+    'cdn.duckki.net',
+    'image.readrealm.co',
+    '.chaply.net',
   };
 
   final Map<String, _HostGate> _gates = {};

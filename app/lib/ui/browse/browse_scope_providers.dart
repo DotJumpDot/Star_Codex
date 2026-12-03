@@ -18,10 +18,25 @@ final webtoonBrowseControllerProvider =
   (ref) => _scoped(ref, webtoonSourceIds),
 );
 
+/// Bookstore tab — the coin shops' free tiers. Yaoi titles are dropped
+/// while the Mix setting allows (default on — the user asked for the
+/// same filter here, 2026-12-03).
+final bookstoreBrowseControllerProvider =
+    StateNotifierProvider<BrowseController, BrowseState>(
+  (ref) => _scoped(
+    ref,
+    bookstoreSourceIds,
+    hideYaoi: () =>
+        ref.read(settingsProvider).getBool('mix_hide_yaoi', true),
+    fairUndated: true,
+  ),
+);
+
 BrowseController _scoped(
   Ref ref,
   Set<String> sourceIds, {
   bool Function()? hideYaoi,
+  bool fairUndated = false,
 }) {
   return BrowseController(
     ref.watch(browseRepoProvider),
@@ -29,6 +44,7 @@ BrowseController _scoped(
     initialFeedPopular:
         ref.read(settingsProvider).getBool('browse_feed_popular', false),
     hideYaoiResolver: hideYaoi,
+    fairUndated: fairUndated,
     onFeedPopularChanged: (popular) => unawaited(
       ref
           .read(settingsProvider.notifier)

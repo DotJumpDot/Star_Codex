@@ -17,6 +17,7 @@ void main() {
     expect(browseScopeForTab(kTabMix), BrowseScope.mix);
     expect(browseScopeForTab(kTabAdult), BrowseScope.adult);
     expect(browseScopeForTab(kTabWebtoon), BrowseScope.webtoon);
+    expect(browseScopeForTab(kTabBookstore), BrowseScope.bookstore);
     // Non-browse tabs (library/history/offline/settings) never host the
     // overlay's scope — they fall back to the main browse.
     expect(browseScopeForTab(kTabLibrary), BrowseScope.main);
@@ -31,6 +32,7 @@ void main() {
       kTabMix,
       kTabAdult,
       kTabWebtoon,
+      kTabBookstore,
       kTabLibrary,
       kTabHistory,
       kTabOffline,
@@ -42,24 +44,28 @@ void main() {
         reason: 'the kTab* block is a contiguous run, shell._pages maps 1:1');
   });
 
-  test('source universes are disjoint and webtoon leaves main', () {
+  test('source universes are disjoint and the new tabs leave main', () {
     const all = [
       'slow-manga',
       'nekopost',
       'mangary',
       'ntr-manga',
       'webtoon',
+      'kairew',
+      'pengi',
       'not-seeded-yet',
     ];
     expect(sourceIdsForScope(BrowseScope.webtoon, all), ['webtoon']);
+    expect(sourceIdsForScope(BrowseScope.bookstore, all), ['kairew', 'pengi']);
     expect(
       sourceIdsForScope(BrowseScope.main, all),
       ['slow-manga', 'nekopost', 'not-seeded-yet'],
-      reason: 'the main feed never requests the single-tab source',
+      reason: 'the main feed never requests a single-tab source',
     );
     expect(sourceIdsForScope(BrowseScope.mix, all), ['mangary']);
     expect(sourceIdsForScope(BrowseScope.adult, all), ['ntr-manga']);
     expect(isNormalSource('webtoon'), isFalse);
+    expect(isNormalSource('kairew'), isFalse);
     expect(isNormalSource('slow-manga'), isTrue);
   });
 

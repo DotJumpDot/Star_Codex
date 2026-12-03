@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../core/net/net_exception.dart';
 import '../../../core/net/safe_http.dart';
+import '../../../core/net/session_cookies.dart';
 import '../source_api.dart';
 import 'readtoon_flight.dart';
 import 'readtoon_reader.dart';
@@ -38,13 +39,19 @@ import 'readtoon_reader.dart';
 ///   `<p>` per paragraph) instead of an image list — the site renders it
 ///   into a client-built `div.prose`; `pages` returns empty there.
 ///
-/// Known limitation: the 18+ catalog needs the guest cookie
-/// `rt_guest_mature=1`, and `SafeHttp` exposes no per-request cookie
-/// parameter — without it `/discover/manga/genre/adult` answers 0 rows.
-/// Adult-marked rows that DO reach the feed (age_rating R) still carry
-/// `isAdult`; the cookie-gated catalog itself stays invisible.
+/// The 18+ catalog sits behind the site's guest age confirmation: it
+/// answers `0 rows` until the request carries `rt_guest_mature=1` — the
+/// cookie the banner sets when a visitor confirms "18+". The Bookstore
+/// tab is an adult-inclusive universe by request, so the constructor
+/// seeds that one cookie into `SessionCookies`; rows marked
+/// `age_rating R` carry `isAdult` for the hide-18+ filter.
 class ReadtoonSource implements Source {
-  ReadtoonSource(this.http);
+  ReadtoonSource(this.http) {
+    SessionCookies.enable(
+      'readtoon.com',
+      seed: const {'rt_guest_mature': '1'},
+    );
+  }
 
   final SafeHttp http;
 

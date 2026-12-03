@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Single SQLite database (Plan/02). All timestamps are milliseconds since
 /// epoch (int). Migrations append only: bump [dbVersion], add a `case` in
 /// [onUpgrade] — never edit v1 statements after shipping.
-const dbVersion = 15;
+const dbVersion = 16;
 const dbFileName = 'manga_reader.db';
 
 class DbException implements Exception {
@@ -274,6 +274,25 @@ Future<Database> openDb({
                 'sort': i,
               }, conflictAlgorithm: ConflictAlgorithm.ignore);
             }
+            continue next14; // chain to v16
+          // v16 (2026-12-03): the Bookstore tab — six coin-shop platforms
+          // (BOOKSTORE scope, free chapters only). Seeds ENABLED; the
+          // Cloudflare-fronted ones ride the WAF ladder like every other
+          // source.
+          next14:
+          case 15:
+            for (var i = 0; i < _seededSources.length; i++) {
+              final s = _seededSources[i];
+              if (i < 21) continue; // rows 0-20 predate v16
+              await db.insert('sources', {
+                'id': s.$1,
+                'name': s.$2,
+                'base_url': s.$3,
+                'adapter': s.$4,
+                'enabled': 1,
+                'sort': i,
+              }, conflictAlgorithm: ConflictAlgorithm.ignore);
+            }
           // Future migrations append cases here: `case 1: ...; continue next;`
           default:
             break;
@@ -489,6 +508,14 @@ const _seededSources = [
   // v15 (2026-12-03): webtoons.com/th — own tab (WEBTOON scope), free
   // Originals + Canvas only.
   ('webtoon', 'WEBTOON', 'https://www.webtoons.com', 'webtoon'),
+  // v16 (2026-12-03): Bookstore tab — coin-shop platforms, FREE chapters
+  // only (bookstoreSourceIds). pengi + duckki share the nuxtshop adapter.
+  ('kairew', 'Kairew', 'https://kairew.com', 'kairew'),
+  ('readtoon', 'ReadToon', 'https://readtoon.com', 'readtoon'),
+  ('pengi', 'Pengi', 'https://pengi.co', 'nuxtshop'),
+  ('duckki', 'Duckki', 'https://duckki.net', 'nuxtshop'),
+  ('readrealm', 'ReadRealm', 'https://readrealm.co', 'readrealm'),
+  ('chaply', 'Chaply', 'https://www.chaply.net', 'chaply'),
 ];
 
 const _defaultSettings = {
@@ -508,7 +535,8 @@ const _defaultSettings = {
   'novel_bg_opacity': '1.0',
   // Mix tab (2026-10-28): yaoi titles hidden by default — the three mix
   // sites carry a heavy yaoi share; the user likes yuri (unaffected).
-  // Applies ONLY to the Mix tab, never Search or Search 18+.
+  // Applies to the Mix tab and (2026-12-03) the Bookstore tab, never to
+  // the main Search or Search 18+.
   'mix_hide_yaoi': '1',
   'history_grouped': '0',
 };

@@ -1,4 +1,5 @@
 import '../../../core/net/safe_http.dart';
+import '../../../core/net/session_cookies.dart';
 import '../source_api.dart';
 import 'kairew_api.dart';
 import 'kairew_parse.dart';
@@ -44,11 +45,14 @@ import 'kairew_parse.dart';
 ///   stricter: the host answers 403 "Forbidden" unless the request
 ///   carries the session cookie pair AND a grant created by loading the
 ///   reader page (spec §8; re-probed 2026-12-03 with Referer only →
-///   403). `SafeHttp`/`ImagePipeline` send no cookies, so `pages()`
-///   returns the site's real URLs but their downloads will 403 until the
-///   pipeline can carry a per-source cookie jar — reported, not faked.
+///   403). The constructor enrolls the site in `SessionCookies`, so
+///   `SafeHttp` keeps the pair every page GET sets and sends it to the
+///   image host on the image pipeline's fetches too; `pages()` loading
+///   the reader page right before them creates the grant.
 class KairewSource implements Source {
-  KairewSource(this.http) : _api = KairewApi(http);
+  KairewSource(this.http) : _api = KairewApi(http) {
+    SessionCookies.enable('kairew.com');
+  }
 
   final SafeHttp http;
   final KairewApi _api;

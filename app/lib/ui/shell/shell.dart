@@ -16,9 +16,10 @@ import 'search_overlay.dart';
 /// header, edge-swipe opt-in via `nav_edge_swipe`) and the global search
 /// overlay slides in top-right. Tab 1 is the Search Mix page
 /// (mangary/whytoon — normal + 18+ mixed catalogs, own universe), tab 2
-/// the Doujin (18+) page, tab 3 WEBTOON (webtoons.com/th, 2026-12-03) —
-/// all scoped BrowseScreens (user requests 2026-10-19 + 2026-10-28 +
-/// 2026-12-03; Settings stays last).
+/// the Doujin (18+) page, tab 3 WEBTOON (webtoons.com/th), tab 4 the
+/// Bookstore (coin shops, free chapters only) — all scoped BrowseScreens
+/// (user requests 2026-10-19 + 2026-10-28 + 2026-12-03; Settings stays
+/// last).
 ///
 /// The tabs live in a LAZY IndexedStack: a tab is mounted the first
 /// time it is selected and stays mounted afterwards (its state and scroll
@@ -36,6 +37,7 @@ class NavigationShell extends ConsumerStatefulWidget {
     BrowseScreen(scope: BrowseScope.mix),
     BrowseScreen(scope: BrowseScope.adult),
     BrowseScreen(scope: BrowseScope.webtoon),
+    BrowseScreen(scope: BrowseScope.bookstore),
     LibraryScreen(),
     HistoryScreen(),
     OfflineScreen(),

@@ -2,14 +2,20 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../core/net/safe_http.dart';
 import 'bully/bully_source.dart';
+import 'chaply/chaply_source.dart';
 import 'hentaithai/hentaithai_source.dart';
+import 'kairew/kairew_source.dart';
 import 'madara/configs.dart';
 import 'madara/madara_source.dart';
 import 'manghaha/manghaha_source.dart';
 import 'miku/miku_source.dart';
 import 'nekopost/nekopost_source.dart';
 import 'niceoppai/niceoppai_source.dart';
+import 'nuxtshop/configs.dart';
+import 'nuxtshop/nuxtshop_source.dart';
 import 'oremanga/oremanga_source.dart';
+import 'readrealm/readrealm_source.dart';
+import 'readtoon/readtoon_source.dart';
 import 'source_api.dart';
 import 'toonary/configs.dart';
 import 'toonary/toonary_source.dart';
@@ -42,16 +48,33 @@ const mixSourceIds = <String>{
 /// Canvas, its own tab (user request). No novels, no coin shop.
 const webtoonSourceIds = <String>{'webtoon'};
 
+/// BOOKSTORE sources (2026-12-03): Thai coin-shop platforms — webtoons
+/// and novels, normal + 18+ in one catalog, new chapters behind coins.
+/// One tab, sorted by each site's own update order; the adapters keep
+/// FREE chapters only and never request a locked one (decision D,
+/// PLAN_NOTES 2026-10-23). Yaoi is filtered by default like on Mix.
+/// readaivel is deliberately absent: its reader needs a Cloudflare
+/// Turnstile guest session (Docs/Reseach/readaivel.md).
+const bookstoreSourceIds = <String>{
+  'kairew',
+  'readtoon',
+  'pengi',
+  'duckki',
+  'readrealm',
+  'chaply',
+};
+
 /// Feed universes: main = everything except adult + mix (+ the single
-/// tab sources below); mix = mix only; adult = adult only; webtoon =
-/// webtoons.com only.
-enum BrowseScope { main, mix, adult, webtoon }
+/// tab universes below); mix = mix only; adult = adult only; webtoon =
+/// webtoons.com only; bookstore = the coin shops' free tiers.
+enum BrowseScope { main, mix, adult, webtoon, bookstore }
 
 /// A main-feed source: neither 18+ nor mix nor a single-tab universe.
 bool isNormalSource(String id) =>
     !adultSourceIds.contains(id) &&
     !mixSourceIds.contains(id) &&
-    !webtoonSourceIds.contains(id);
+    !webtoonSourceIds.contains(id) &&
+    !bookstoreSourceIds.contains(id);
 
 List<String> sourceIdsForScope(BrowseScope scope, Iterable<String> all) {
   switch (scope) {
@@ -63,6 +86,8 @@ List<String> sourceIdsForScope(BrowseScope scope, Iterable<String> all) {
       return [for (final id in all) if (adultSourceIds.contains(id)) id];
     case BrowseScope.webtoon:
       return [for (final id in all) if (webtoonSourceIds.contains(id)) id];
+    case BrowseScope.bookstore:
+      return [for (final id in all) if (bookstoreSourceIds.contains(id)) id];
   }
 }
 
@@ -104,6 +129,19 @@ Future<List<Source>> loadSources(Database db, SafeHttp http,
         sources.add(OremangaSource(http));
       case 'webtoon':
         sources.add(WebtoonSource(http));
+      case 'kairew':
+        sources.add(KairewSource(http));
+      case 'readtoon':
+        sources.add(ReadtoonSource(http));
+      case 'nuxtshop':
+        final id = row['id'] as String;
+        for (final config in nuxtshopConfigs) {
+          if (config.id == id) sources.add(NuxtshopSource(config, http));
+        }
+      case 'readrealm':
+        sources.add(ReadrealmSource(http));
+      case 'chaply':
+        sources.add(ChaplySource(http));
     }
   }
   return sources;

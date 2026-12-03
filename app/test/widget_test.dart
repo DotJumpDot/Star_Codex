@@ -26,6 +26,7 @@ Future<void> main() async {
   const tabKeys = [
     'tab.browse',
     'tab.webtoon',
+    'tab.bookstore',
     'tab.library',
     'tab.history',
     'tab.offline',

@@ -7,7 +7,8 @@ import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
 import '../../data/repo/browse_repo.dart';
 import '../../data/sources/source_registry.dart';
-import 'browse_scope_providers.dart' show webtoonBrowseControllerProvider;
+import 'browse_scope_providers.dart'
+    show bookstoreBrowseControllerProvider, webtoonBrowseControllerProvider;
 
 enum BrowseMode { latest, search, genre }
 
@@ -106,6 +107,7 @@ class BrowseController extends StateNotifier<BrowseState> {
     this.initialFeedPopular = false,
     this.onFeedPopularChanged,
     bool Function()? hideYaoiResolver,
+    this.fairUndated = false,
   }) : _hideYaoiResolver = hideYaoiResolver ?? _neverHide,
        super(
          BrowseState(
@@ -116,6 +118,11 @@ class BrowseController extends StateNotifier<BrowseState> {
        );
 
   final BrowseRepo _repo;
+
+  /// Bookstore feed (2026-12-03): sources are interleaved round-robin
+  /// and a card without an update stamp sorts inside its own round
+  /// instead of sinking under every dated card (`sortGroups`).
+  final bool fairUndated;
 
   /// Optional universe for scoped controllers (the adult page): the feed
   /// and the site sheet only ever see these sources. Null = all.
@@ -519,6 +526,7 @@ class BrowseController extends StateNotifier<BrowseState> {
           page: page,
           popular: state.feedPopular,
           hideYaoi: _hideYaoiResolver(),
+          interleave: fairUndated,
           // Page-1 replaces only (see [_onPartial]) — scroll loads
           // append whole batches and must never emit partials.
           onPartial: page == 1 ? _onPartial : null,
@@ -599,5 +607,7 @@ browseControllerProviderFor(BrowseScope scope) {
       return adultBrowseControllerProvider;
     case BrowseScope.webtoon:
       return webtoonBrowseControllerProvider;
+    case BrowseScope.bookstore:
+      return bookstoreBrowseControllerProvider;
   }
 }

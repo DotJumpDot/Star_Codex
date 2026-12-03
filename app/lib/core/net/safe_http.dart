@@ -8,6 +8,7 @@ import 'package:dio/io.dart';
 import 'dns_fallback.dart';
 import 'net_exception.dart';
 import 'rate_limiter.dart';
+import 'session_cookies.dart';
 import 'waf_gate.dart';
 
 /// Injectable transport for tests (a local mock server would violate the
@@ -284,27 +285,48 @@ class SafeHttp {
         'referer': ?referer,
         'content-type': ?contentType,
       };
+      // The cronet/webview lanes carry String bodies only. dio encodes a
+      // JSON POST's Map itself; here it is encoded the same way — before
+      // 2026-12-03 a challenged JSON POST (pengi/duckki/chaply search)
+      // would have been re-sent WITHOUT its body.
+      final text = switch (body) {
+        String() => body,
+        Map<String, Object?>() || List<Object?>() => jsonEncode(body),
+        _ => null,
+      };
+      // Enrolled sites (SessionCookies): the anonymous session pair goes
+      // out on this lane too, next to a relayed clearance cookie.
+      final session = SessionCookies.headerFor(uri.host);
       LaneResponse r;
       if (lane == WafLane.cronet) {
         r = await gate.cronet!.fetch(uri,
-            extraHeaders: extra,
+            extraHeaders: {...extra, 'cookie': ?session},
             method: method,
-            body: body is String ? body : null);
+            body: text);
       } else {
         // WebView tier: byte traffic rides cronet at native speed with
         // the relayed clearance cookie + WebView UA; a Cloudflare-shaped
         // answer falls back to fetching the document inside the WebView
-        // (which also re-solves an expired challenge). POSTs fall back
-        // to a real WebView form post the same way.
+        // (which also re-solves an expired challenge). POSTs fall back to
+        // a real WebView form post the same way.
         final relay = await gate.webview!.relayHeadersFor(uri);
+        final cookie = [
+          ?relay['cookie'],
+          ?session,
+        ].join('; ');
         final cronet = gate.cronet;
         if (cronet != null) {
           r = await cronet.fetch(uri,
-              extraHeaders: {...relay, ...extra},
+              extraHeaders: {
+                ...relay,
+                ...extra,
+                // An empty-valued header still counts as present.
+                if (cookie.isNotEmpty) 'cookie': cookie,
+              },
               method: method,
-              body: body is String ? body : null);
+              body: text);
         } else if (method != 'GET') {
-          r = await gate.webview!.postForm(uri, body is String ? body : '');
+          r = await gate.webview!.postForm(uri, text ?? '');
         } else {
           r = await gate.webview!.fetchHtml(uri);
         }
@@ -312,7 +334,7 @@ class SafeHttp {
           try {
             r = method == 'GET'
                 ? await gate.webview!.fetchHtml(uri)
-                : await gate.webview!.postForm(uri, body is String ? body : '');
+                : await gate.webview!.postForm(uri, text ?? '');
           } on NetException {
             // Top tier failed (challenge unsolved): stamp the host so
             // the next refresh fails fast instead of waiting 15 s again.
@@ -323,6 +345,7 @@ class SafeHttp {
       }
       if (r.status >= 200 && r.status < 400) {
         gate.noteSuccess(uri.host);
+        SessionCookies.absorb(uri.host, [?r.headers['set-cookie']]);
         return Response<List<int>>(
           requestOptions:
               RequestOptions(path: uri.toString(), method: 'GET'),
@@ -360,9 +383,13 @@ class SafeHttp {
                   (method == 'POST' ? 'application/json' : null),
               headers: {
                 'Referer': ?referer,
+                // Enrolled sites only (SessionCookies) — null for the rest.
+                'Cookie': ?SessionCookies.headerFor(uri.host),
               },
               extra: data == null ? null : {'safe_http_body': data},
             ));
+        SessionCookies.absorb(
+            uri.host, response.headers['set-cookie'] ?? const <String>[]);
         return response;
       } on DioException catch (e) {
         final status = e.response?.statusCode;

@@ -11,6 +11,7 @@ import 'package:star_codex/core/net/cronet_lane.dart';
 import 'package:star_codex/core/net/net_exception.dart';
 import 'package:star_codex/core/net/rate_limiter.dart';
 import 'package:star_codex/core/net/safe_http.dart';
+import 'package:star_codex/core/net/session_cookies.dart';
 import 'package:star_codex/core/net/waf_gate.dart';
 import 'package:star_codex/core/net/webview_gate.dart';
 
@@ -273,6 +274,54 @@ void main() {
       expect(utf8.decode(bytes), 'cronet-post-ok');
       expect(cronet.methods, ['POST']);
       expect(cronet.bodies, ['q=lazy+prince']);
+    });
+
+    test('challenged JSON POST keeps its Map body on the cronet lane',
+        () async {
+      // Bookstore search APIs (pengi/duckki/chaply) are JSON POSTs behind
+      // Cloudflare. Before 2026-12-03 the lane dropped a non-String body
+      // and re-sent the POST empty.
+      SessionCookies.clear();
+      final cronet = FakeCronet((u, extra) async => LaneResponse(
+          status: 200,
+          body: utf8.encode('{"ok":1}'),
+          headers: {'server': 'cloudflare'}));
+      final http = httpWith(
+        fetcher: (u, options) async => throw _cfBlock(u),
+        cronet: cronet,
+        webview: FakeWebview(),
+      );
+
+      await http.postJson(uri, {'page': 1, 'q': 'มังกร'});
+      expect(cronet.methods, ['POST']);
+      expect(jsonDecode(cronet.bodies.single!), {
+        'page': 1,
+        'q': 'มังกร',
+      });
+    });
+
+    test('the cronet lane carries and refreshes a site session', () async {
+      SessionCookies.clear();
+      SessionCookies.enable('example.com', seed: {'rt_guest_mature': '1'});
+      addTearDown(SessionCookies.clear);
+      Map<String, String>? sent;
+      final cronet = FakeCronet((u, extra) async {
+        sent = extra;
+        return LaneResponse(
+            status: 200,
+            body: utf8.encode('ok'),
+            headers: {'set-cookie': 'sid=lane; Path=/'});
+      });
+      final http = httpWith(
+        fetcher: (u, options) async => throw _cfBlock(u),
+        cronet: cronet,
+        webview: FakeWebview(),
+      );
+
+      await http.getHtml(uri);
+      expect(sent!['cookie'], 'rt_guest_mature=1');
+      expect(SessionCookies.of('example.com'),
+          {'rt_guest_mature': '1', 'sid': 'lane'});
     });
 
     test('POST on a webview-learned host skips the doomed dio attempt',

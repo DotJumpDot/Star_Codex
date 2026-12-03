@@ -550,6 +550,51 @@ void main() {
       expect(page.failures.first.error, isA<SourceException>());
     });
 
+    test('Bookstore feed: an undated site sorts inside its own round',
+        () async {
+      // kairew's listing carries no stamps (site order only); the other
+      // coin shops date their cards.
+      final kairew = FakeSource('kairew', latestResults: const [
+        SourceSeries(url: 'https://k/1', title: 'K1'),
+        SourceSeries(url: 'https://k/2', title: 'K2'),
+      ]);
+      final readtoon = FakeSource('readtoon', latestResults: const [
+        SourceSeries(url: 'https://r/1', title: 'R1', lastUpdatedMs: 9000),
+        SourceSeries(url: 'https://r/2', title: 'R2', lastUpdatedMs: 3000),
+      ]);
+      final chaply = FakeSource('chaply', latestResults: const [
+        SourceSeries(url: 'https://c/1', title: 'C1', lastUpdatedMs: 8000),
+        SourceSeries(url: 'https://c/2', title: 'C2', lastUpdatedMs: 1000),
+      ]);
+      final repo = repoWith([kairew, readtoon, chaply]);
+      String title(SearchGroup g) => g.members.first.title;
+      List<String> ordered(BrowsePage page, {bool neighbours = false}) =>
+          [
+            for (final g in sortGroups(
+              page.groups,
+              BrowseSortOrder.latestUpdate,
+              undatedFollowNeighbours: neighbours,
+            ))
+              title(g),
+          ];
+
+      // Main-tab rules: undated cards sink under every dated one.
+      expect(ordered(await repo.latest()), ['R1', 'C1', 'R2', 'C2', 'K1', 'K2']);
+
+      // Bookstore rules: round-robin + neighbour borrowing keeps kairew
+      // visible between the dated sites, newest round first.
+      final fed = await repo.latest(interleave: true);
+      expect(
+        ordered(fed, neighbours: true),
+        ['K1', 'R1', 'C1', 'K2', 'R2', 'C2'],
+      );
+      // The card itself still carries no date (ordering only).
+      expect(
+        fed.groups.firstWhere((g) => title(g) == 'K1').lastUpdatedMs,
+        isNull,
+      );
+    });
+
     test('empty query returns nothing and records nothing', () async {
       final page = await repoWith([]).search('   ');
       expect(page.groups, isEmpty);
