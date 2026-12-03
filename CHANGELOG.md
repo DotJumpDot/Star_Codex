@@ -2,6 +2,19 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Release: v1.9.0 — version 1.9.0+33. Feature release on top
+  of v1.8.1: a **Webtoon tab** (webtoons.com/th — free Originals +
+  Canvas, own feed/search/genre scope), a **Bookstore tab** (six Thai
+  coin-shop platforms — kairew, readtoon, pengi, duckki, readrealm,
+  chaply — with locked/coin chapters always dropped and never requested),
+  the Browse filter-sheet rework (lazy tag cloud + tag search,
+  multi-select Type, hide-18+/hide-AI, "… 18+ / … AI" type chips),
+  Nekopost `/novel` + `/ai_project` coverage, a cover→detail Hero
+  transition, and a one-file JSON backup/restore for the library +
+  reading state. Supporting fixes: `SessionCookies` (kairew episode
+  images, readtoon's 18+ catalog), the WAF ladder's JSON-API rules
+  (empty-204 challenge detection, same-origin in-page fetch, post-solve
+  cronet re-fetch). db v16, 27 sources, 551 tests green, analyze clean.
 - 2026-12-03 — Fix: WAF ladder for JSON APIs (found by the on-device
   pass). duckki's Cloudflare answers a challenged JSON POST with an
   **empty 204**, which read as success and surfaced as "non-JSON

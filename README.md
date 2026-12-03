@@ -157,7 +157,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.8.1](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.8.1).
+See [what changed in v1.9.0](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.0).
 
 ## 🛠️ Tech stack
 
@@ -171,7 +171,7 @@ See [what changed in v1.8.1](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **546 tests**, `flutter analyze` clean
+- **551 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 
@@ -213,6 +213,20 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.9.0 (2026-12-04)** — the biggest content release since v1.0: a
+**Webtoon tab** for webtoons.com/th (free Originals + Canvas with their own
+update feed, search and genres) and a **Bookstore tab** that puts six Thai
+coin-shop platforms in one feed (kairew, readtoon, pengi, duckki, readrealm,
+chaply — free chapters only, coin-locked ones are never requested and never
+shown). The Browse filter sheet gained a lazily built, searchable tag cloud,
+multi-select Type, and hide-18+ / hide-AI switches; adult and AI titles now
+carry a "… 18+" / "… AI" chip right on the card. Nekopost adds its novel and
+AI-project catalogs, the library's cover now flies into the detail page, and
+Settings can export/import the whole library + reading state as ONE JSON
+text file. Also fixes Cloudflare-fronted JSON APIs (an empty 204 on a POST
+is a challenge, and such a POST must run inside the page that solved it) so
+all six new sites connect on the device.
 
 **v1.8.1 (2026-12-01)** — a bug-fix release on top of v1.8.0. The 18+
 tab's Manghaha covers load their real artwork again (the site's lazy poster

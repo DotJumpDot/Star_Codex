@@ -1,15 +1,16 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-03 (Webtoon + Bookstore tabs, filters, backup,
-> cover transition — unreleased). Written originally 2026-10-17 when the
-> folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
+> Last updated 2026-12-04 (v1.9.0 released — Webtoon + Bookstore tabs,
+> filters, backup, cover transition). Written originally 2026-10-17 when
+> the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **v1.0.0 → v1.8.1 are live on GitHub Releases** (release-signed
-  `StarCodex-<version>.apk`). **Unreleased since v1.8.1 (2026-12-03)**:
-  the batch below — no release was requested yet.
-- **2026-12-03 batch (unreleased, db v16, 546 tests, analyze clean).**
+- **v1.0.0 → v1.9.0 are live on GitHub Releases** (release-signed
+  `StarCodex-<version>.apk`). v1.9.0 (2026-12-04) shipped the 2026-12-03
+  batch after a full test run and an emulator pass.
+- **2026-12-03 batch (released as v1.9.0, db v16, 551 tests, analyze
+  clean).**
   User asked for: two new drawer tabs, a filter rework, a text backup
   file, a cover transition, and Nekopost novel/AI coverage. All landed:
   (1) **WEBTOON tab** — webtoons.com/th, free Originals + Canvas, own
