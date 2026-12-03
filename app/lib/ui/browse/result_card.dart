@@ -13,6 +13,24 @@ import 'source_palette.dart';
 /// whatever room is left (see ResultCard._introLines).
 const double _kCoverHeight = 128;
 
+/// Per-group intro-line counts (2026-12-04 perf batch). Every list
+/// emission rebuilds all mounted cards, and `_introLines` runs text
+/// layout — the background backfill re-emits every 400 ms during the
+/// first minute of a feed. An Expando keyed by the SearchGroup INSTANCE
+/// has exactly the right lifetime: coalesced emissions reuse the same
+/// group objects (hit), a page merge re-wraps them (measured once more),
+/// and the entry dies with the group. The inner key folds in every input
+/// that can change while the instance stays the same — `enrichGroups`
+/// MUTATES the group in place (tags/type/date arrive), so the measured
+/// inputs are part of the key, not just the instance.
+final _introLinesMemo = Expando<Map<int, int>>('resultCardIntroLines');
+
+/// Bounded chip-label width memo (a `TextPainter` per label per build
+/// otherwise). The label universe is tiny — site short names + type
+/// labels; wholesale clear at the cap, same pattern as the title cache.
+const _labelWidthCap = 256;
+final _labelWidths = <String, double>{};
+
 /// One merged result card: bigger cover on the left (no overlay chips —
 /// the globe site-count and cover-corner type chips read as noise, user QA
 /// 2026-10-18), title + meta (chapters · aged-color last update), and on
@@ -46,6 +64,10 @@ class ResultCard extends StatelessWidget {
   /// (`CoverHero`). Null for every other card — a tag may exist once per
   /// route.
   final int? heroSeriesId;
+
+  /// Test hook: how many times `_introLines` actually measured (the cache
+  /// should keep this flat across emissions with unchanged cards).
+  static int debugIntroLinesComputed = 0;
 
   String? _typeLabel(BuildContext context, String? type) => switch (type) {
     'manga' => t(context, 'browse.type_short.manga'),
@@ -195,7 +217,7 @@ class ResultCard extends StatelessWidget {
                             const SizedBox(height: 6),
                             Text(
                               description,
-                              maxLines: _introLines(
+                              maxLines: _introLinesFor(
                                 width: box.maxWidth,
                                 title: group.displayTitle,
                                 titleStyle: titleStyle,
@@ -228,13 +250,55 @@ class ResultCard extends StatelessWidget {
     );
   }
 
+  /// [ResultCard._introLines] behind the per-group memo (see
+  /// [_introLinesMemo]). The key is every measured input, because the
+  /// group instance is MUTATED in place when enrichment lands — the same
+  /// object can gain a type chip or a date between two emissions.
+  int _introLinesFor({
+    required double width,
+    required String title,
+    required TextStyle? titleStyle,
+    required bool hasMeta,
+    required String? typeLabel,
+    required List<String> chipLabels,
+    required TextStyle? labelStyle,
+    required TextStyle? introStyle,
+  }) {
+    final key = Object.hash(
+      width,
+      title,
+      titleStyle,
+      labelStyle,
+      introStyle,
+      hasMeta,
+      typeLabel,
+      Object.hashAll(chipLabels),
+    );
+    final memo = _introLinesMemo[group] ??= <int, int>{};
+    final hit = memo[key];
+    if (hit != null) return hit;
+    debugIntroLinesComputed++;
+    final value = _introLines(
+      width: width,
+      title: title,
+      titleStyle: titleStyle,
+      hasMeta: hasMeta,
+      typeLabel: typeLabel,
+      chipLabels: chipLabels,
+      labelStyle: labelStyle,
+      introStyle: introStyle,
+    );
+    memo[key] = value;
+    return value;
+  }
+
   /// How many intro lines fit beside the cover, under the title, the meta
   /// line and the chip row (user request 2026-10-22: a one-line title
   /// still left a dead gap next to the cover). MEASURED, not guessed: the
   /// title's real line count (TextPainter) plus the rows the chip labels
   /// wrap into. Never fewer than 2 (the intro is worth showing) and never
   /// more than 4.
-  int _introLines({
+  static int _introLines({
     required double width,
     required String title,
     required TextStyle? titleStyle,
@@ -251,6 +315,7 @@ class ResultCard extends StatelessWidget {
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: width);
     final titleLines = titlePainter.computeLineMetrics().length;
+    titlePainter.dispose();
     final titleLineHeight =
         (titleStyle?.fontSize ?? 16) * (titleStyle?.height ?? 1.2);
     var used = titleLines * titleLineHeight;
@@ -273,11 +338,18 @@ class ResultCard extends StatelessWidget {
   }
 
   static double _textWidth(String text, TextStyle? style) {
+    final key = '$text|${style?.fontSize}|${style?.fontWeight?.value}|'
+        '${style?.fontFamily}';
+    final hit = _labelWidths[key];
+    if (hit != null) return hit;
+    if (_labelWidths.length >= _labelWidthCap) _labelWidths.clear();
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
     )..layout();
-    return painter.width;
+    final width = painter.width;
+    painter.dispose();
+    return _labelWidths[key] = width;
   }
 
   String _sourceName(String id) {
