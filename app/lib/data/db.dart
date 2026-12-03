@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Single SQLite database (Plan/02). All timestamps are milliseconds since
 /// epoch (int). Migrations append only: bump [dbVersion], add a `case` in
 /// [onUpgrade] — never edit v1 statements after shipping.
-const dbVersion = 14;
+const dbVersion = 15;
 const dbFileName = 'manga_reader.db';
 
 class DbException implements Exception {
@@ -256,6 +256,24 @@ Future<Database> openDb({
                 'sort': i,
               }, conflictAlgorithm: ConflictAlgorithm.ignore);
             }
+            continue next13; // chain to v15
+          // v15 (2026-12-03): webtoons.com/th joins with its own tab
+          // (WEBTOON scope). Seeds ENABLED — plain GETs, no coin shop, no
+          // WAF; the image CDN only needs a Referer.
+          next13:
+          case 14:
+            for (var i = 0; i < _seededSources.length; i++) {
+              final s = _seededSources[i];
+              if (i < 20) continue; // rows 0-19 predate v15
+              await db.insert('sources', {
+                'id': s.$1,
+                'name': s.$2,
+                'base_url': s.$3,
+                'adapter': s.$4,
+                'enabled': 1,
+                'sort': i,
+              }, conflictAlgorithm: ConflictAlgorithm.ignore);
+            }
           // Future migrations append cases here: `case 1: ...; continue next;`
           default:
             break;
@@ -468,6 +486,9 @@ const _seededSources = [
   // v14 (2026-11-04): inu-manga joins Search Mix (MIX scope — ts family,
   // normal + 18+ mixed catalog with a manhwa/manga/manhua share).
   ('inu-manga', 'Inu-Manga', 'https://www.inu-manga.net', 'madara'),
+  // v15 (2026-12-03): webtoons.com/th — own tab (WEBTOON scope), free
+  // Originals + Canvas only.
+  ('webtoon', 'WEBTOON', 'https://www.webtoons.com', 'webtoon'),
 ];
 
 const _defaultSettings = {

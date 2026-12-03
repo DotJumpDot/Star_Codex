@@ -53,9 +53,9 @@ void main() {
     expect(expected.difference(names), isEmpty, reason: 'missing tables');
   });
 
-  test('seeds all twenty sources', () async {
+  test('seeds all twenty-one sources', () async {
     final rows = await db.query('sources', orderBy: 'sort');
-    expect(rows.length, 20);
+    expect(rows.length, 21);
     final byId = {for (final r in rows) r['id'] as String: r};
     expect(byId['slow-manga']!['base_url'], 'https://www.slow-manga.net');
     expect(byId['go-manga']!['adapter'], 'madara');
@@ -84,6 +84,13 @@ void main() {
     expect(byId['inu-manga']!['adapter'], 'madara');
     expect(byId['inu-manga']!['base_url'], 'https://www.inu-manga.net');
     expect(byId['inu-manga']!['enabled'], 1);
+    // db v15 (2026-12-03): webtoons.com/th — own tab.
+    expect(byId['webtoon']!['adapter'], 'webtoon');
+    expect(byId['webtoon']!['base_url'], 'https://www.webtoons.com');
+    expect(byId['webtoon']!['enabled'], 1);
+    // A later seed must keep its position: the v15 migration seeds by
+    // list index (rows ≥ 20).
+    expect(rows.last['id'], 'webtoon');
     expect(byId['manghaha']!['enabled'], 1);
     expect(byId['niceoppai']!['enabled'], 1);
     // db v9 (2026-10-23): every source seeds ON — the WAF ladder made
@@ -217,12 +224,42 @@ void main() {
         // Chained migrations must not drop the older seeds.
         expect(ids, contains('1668manga'),
             reason: 'v13 sources survive the v14 chain');
-        expect(rows, hasLength(20),
-            reason: 'v$fromVersion install ends with all 20 seeds');
+        expect(ids, contains('webtoon'),
+            reason: 'the chain runs on to the current version');
         await db.close();
       }
     },
   );
+
+  test('v14→v15: webtoon appears on old installs, enabled, once', () async {
+    await openTestDb(); // init sqflite ffi for direct file opens
+    final dbPath = p.join(
+      Directory.systemTemp.createTempSync('sc_mig15').path,
+      'mig.db',
+    );
+    final old = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    await old.setVersion(14);
+    await old.close();
+
+    final db = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    final rows = await db.query('sources', where: "id = 'webtoon'");
+    expect(rows, hasLength(1), reason: 'idempotent: seeds use IGNORE');
+    expect(rows.single['enabled'], 1);
+    expect(
+      {for (final r in await db.query('sources')) r['id'] as String},
+      hasLength(21),
+      reason: 'a v14 install ends with all 21 seeds',
+    );
+    await db.close();
+  });
 
   test('v1→v5 migration adds the new sources + quota + last_seen_at', () async {
     await openTestDb(); // init sqflite ffi for direct file opens
@@ -273,11 +310,18 @@ void main() {
       singleInstance: false,
     );
     final rows = await db.query('sources');
+    // The chain must end exactly where a FRESH install's seeds are (the
+    // expected count is read from a fresh database instead of being a
+    // literal that every new source would stale).
+    final freshDb = await openTestDb();
+    final freshCount = (await freshDb.query('sources')).length;
+    await freshDb.close();
     expect(
       rows.length,
-      20,
+      freshCount,
       reason: 'migration must (re)insert every post-v1 source row',
     );
+    expect(freshCount, greaterThan(20));
     // The v1→v9 chain inserts the adult rows (v5), v6 disables the two
     // Cloudflare-blocked ones, and v9 re-enables them (WAF ladder,
     // 2026-10-23) — end state matches fresh seeds.

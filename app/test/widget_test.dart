@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:star_codex/app.dart';
 import 'package:star_codex/core/i18n/i18n.dart';
+import 'package:star_codex/core/providers.dart' show kTabSettings;
 
 import 'helpers.dart';
 
@@ -24,6 +25,7 @@ Future<void> main() async {
 
   const tabKeys = [
     'tab.browse',
+    'tab.webtoon',
     'tab.library',
     'tab.history',
     'tab.offline',
@@ -72,9 +74,10 @@ Future<void> main() async {
 
     // Tap by destination KEY — the settings tab's own header inside the
     // IndexedStack also carries the same text, so text finders are
-    // ambiguous here. Index 6 = Settings (Search Mix + Doujin 18+ sit at
-    // 1-2 since 2026-10-28).
-    await tester.tap(find.byKey(const ValueKey('nav-dest-6')));
+    // ambiguous here. The index comes from the kTab* constants (the
+    // literal 6 stopped being Settings once Webtoon/Bookstore were
+    // inserted ahead of it, 2026-12-03).
+    await tester.tap(find.byKey(ValueKey('nav-dest-$kTabSettings')));
     await tester.pump(); // start the close animation
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 100));

@@ -142,10 +142,11 @@ final tabIndexProvider = StateProvider<int>((ref) => 0);
 const kTabBrowse = 0;
 const kTabMix = 1;
 const kTabAdult = 2;
-const kTabLibrary = 3;
-const kTabHistory = 4;
-const kTabOffline = 5;
-const kTabSettings = 6;
+const kTabWebtoon = 3;
+const kTabLibrary = 4;
+const kTabHistory = 5;
+const kTabOffline = 6;
+const kTabSettings = 7;
 
 /// Global header search overlay (slides over every tab from the top
 /// right; submit jumps to Browse and runs the merged search).

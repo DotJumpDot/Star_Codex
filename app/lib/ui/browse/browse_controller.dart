@@ -7,6 +7,7 @@ import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
 import '../../data/repo/browse_repo.dart';
 import '../../data/sources/source_registry.dart';
+import 'browse_scope_providers.dart' show webtoonBrowseControllerProvider;
 
 enum BrowseMode { latest, search, genre }
 
@@ -530,16 +531,15 @@ final browseControllerProvider =
     StateNotifierProvider<BrowseController, BrowseState>((ref) {
       final repo = ref.watch(browseRepoProvider);
       final settings = ref.read(settingsProvider);
-      return BrowseController(
-        repo,
-        scopeSourceIds: {
-          // The main feed/search never touch the 18+ or mix sources —
-          // they live on their own tabs' controllers (user request
-          // 2026-10-19 + 2026-10-28).
-          for (final s in repo.sources)
-            if (!adultSourceIds.contains(s.id) && !mixSourceIds.contains(s.id))
-              s.id,
-        },
+  return BrowseController(
+    repo,
+    scopeSourceIds: {
+      // The main feed/search never touch the 18+, mix or single-tab
+      // sources — they live on their own tabs' controllers (user
+      // requests 2026-10-19 + 2026-10-28 + 2026-12-03).
+      for (final s in repo.sources)
+        if (isNormalSource(s.id)) s.id,
+    },
         initialFeedPopular: settings.getBool('browse_feed_popular', false),
         onFeedPopularChanged: (popular) => unawaited(
           ref
@@ -597,5 +597,7 @@ browseControllerProviderFor(BrowseScope scope) {
       return mixBrowseControllerProvider;
     case BrowseScope.adult:
       return adultBrowseControllerProvider;
+    case BrowseScope.webtoon:
+      return webtoonBrowseControllerProvider;
   }
 }

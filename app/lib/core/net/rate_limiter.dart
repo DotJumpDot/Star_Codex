@@ -26,6 +26,10 @@ class RateLimiter {
     // Nekopost's split file hosts (Plan/06 §4) — image class, or a
     // 25-page chapter serializes at 700 ms/page ≈ 18 s (cold-open DoD).
     '.osemocphoto.com',
+    // WEBTOON (2026-12-03): both the cover host and the viewer host
+    // (`webtoon-phinf.pstatic.net`) — a 187-image episode would otherwise
+    // take 2+ minutes on the strict queue. Big CDN, no WAF.
+    '.pstatic.net',
   };
 
   final Map<String, _HostGate> _gates = {};

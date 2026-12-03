@@ -9,6 +9,7 @@
   "tab.settings": "ตั้งค่า",
   "tab.adult": "โดจิน 18+",
   "tab.mix": "ค้นหา ผสม",
+  "tab.webtoon": "เว็บตูน",
   "mix.hide_yaoi": "ซ่อนแนวเยาะ 18 ชาย (Yaoi) ในหน้าค้นหา ผสม",
   "mix.hide_yaoi_desc": "เว็บในหน้านี้มีเรื่อง Yaoi เยอะ — เปิดเพื่อซ่อนอัตโนมัติ (Yuri ไม่ถูกซ่อน)",
   "common.retry": "ลองใหม่",

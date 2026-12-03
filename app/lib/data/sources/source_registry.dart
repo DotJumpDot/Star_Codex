@@ -13,6 +13,7 @@ import 'oremanga/oremanga_source.dart';
 import 'source_api.dart';
 import 'toonary/configs.dart';
 import 'toonary/toonary_source.dart';
+import 'webtoon/webtoon_source.dart';
 
 /// Adult (18+) sources — shown ONLY on the dedicated Doujin page, never
 /// in the main browse feed/search (user request 2026-10-19; manghaha
@@ -37,21 +38,31 @@ const mixSourceIds = <String>{
   'inu-manga',
 };
 
-/// Feed universes: main = everything except adult + mix; mix = mix only;
-/// adult = adult only.
-enum BrowseScope { main, mix, adult }
+/// WEBTOON sources (2026-12-03): webtoons.com/th — free Originals +
+/// Canvas, its own tab (user request). No novels, no coin shop.
+const webtoonSourceIds = <String>{'webtoon'};
+
+/// Feed universes: main = everything except adult + mix (+ the single
+/// tab sources below); mix = mix only; adult = adult only; webtoon =
+/// webtoons.com only.
+enum BrowseScope { main, mix, adult, webtoon }
+
+/// A main-feed source: neither 18+ nor mix nor a single-tab universe.
+bool isNormalSource(String id) =>
+    !adultSourceIds.contains(id) &&
+    !mixSourceIds.contains(id) &&
+    !webtoonSourceIds.contains(id);
 
 List<String> sourceIdsForScope(BrowseScope scope, Iterable<String> all) {
   switch (scope) {
     case BrowseScope.main:
-      return [
-        for (final id in all)
-          if (!adultSourceIds.contains(id) && !mixSourceIds.contains(id)) id,
-      ];
+      return [for (final id in all) if (isNormalSource(id)) id];
     case BrowseScope.mix:
       return [for (final id in all) if (mixSourceIds.contains(id)) id];
     case BrowseScope.adult:
       return [for (final id in all) if (adultSourceIds.contains(id)) id];
+    case BrowseScope.webtoon:
+      return [for (final id in all) if (webtoonSourceIds.contains(id)) id];
   }
 }
 
@@ -91,6 +102,8 @@ Future<List<Source>> loadSources(Database db, SafeHttp http,
         sources.add(NiceoppaiSource(http));
       case 'oremanga':
         sources.add(OremangaSource(http));
+      case 'webtoon':
+        sources.add(WebtoonSource(http));
     }
   }
   return sources;

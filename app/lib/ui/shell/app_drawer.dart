@@ -27,6 +27,9 @@ class AppNavDrawer extends ConsumerWidget {
       // 2026-10-19): separated from the main feed on purpose.
       (Icons.eighteen_up_rating_outlined, Icons.eighteen_up_rating,
           'tab.adult'),
+      // WEBTOON (2026-12-03) — webtoons.com/th: free Originals + Canvas
+      // in their own feed universe (a single source, no novels).
+      (Icons.view_day_outlined, Icons.view_day, 'tab.webtoon'),
       (Icons.collections_bookmark_outlined, Icons.collections_bookmark,
           'tab.library'),
       (Icons.history_outlined, Icons.history, 'tab.history'),

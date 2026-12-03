@@ -2,6 +2,17 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Feature: Webtoon tab. webtoons.com/th gets its own drawer
+  tab (`BrowseScope.webtoon`, db v15 seeds the `webtoon` source). The feed
+  is the site's own update order — the day's Originals schedule plus the
+  Canvas update list — with the popular toggle switching to the site's
+  MANA sort; search covers the Originals and Canvas catalogs, genre
+  browsing uses the site's own genre index. Everything is free on the Thai
+  section, so nothing is filtered; Canvas titles flagged by the site as
+  unsuitable for children carry the 18+ marker (hide-18+ filter + "Manhwa
+  18+" chip). The viewer image CDN only serves with a WEBTOON Referer
+  (set) and now rides the image-class queue (`.pstatic.net`). Search from
+  the Webtoon tab stays on that tab's own controller.
 - 2026-12-03 — Feature: site adapters for the Webtoon and Bookstore tabs
   (written and tested, not yet reachable from the UI — the tabs land in
   the next commits). `webtoon` (webtoons.com/th), `kairew`, `readtoon`,

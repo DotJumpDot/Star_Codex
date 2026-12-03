@@ -5,7 +5,7 @@ import '../../core/settings_provider.dart';
 import '../../data/dao/library_dao.dart';
 import '../../data/repo/library_cards.dart';
 import '../../data/sources/source_registry.dart'
-    show adultSourceIds, mixSourceIds;
+    show adultSourceIds, isNormalSource, mixSourceIds;
 
 /// Library source-scope cycle (2026-10-28; Mix step added 2026-11-03 so
 /// the cycle mirrors the three browse universes):
@@ -55,10 +55,7 @@ class LibraryState {
         cards
             .where((c) => switch (scope) {
                   LibraryScope.all => true,
-                  LibraryScope.normal => c.sources
-                      .any((s) =>
-                          !adultSourceIds.contains(s) &&
-                          !mixSourceIds.contains(s)),
+                  LibraryScope.normal => c.sources.any(isNormalSource),
                   LibraryScope.mix =>
                     c.sources.any(mixSourceIds.contains),
                   LibraryScope.adult =>

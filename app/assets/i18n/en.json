@@ -9,6 +9,7 @@
   "tab.settings": "Settings",
   "tab.adult": "Doujin 18+",
   "tab.mix": "Search Mix",
+  "tab.webtoon": "Webtoon",
   "mix.hide_yaoi": "Hide Yaoi titles on the Search Mix tab",
   "mix.hide_yaoi_desc": "The mix sites carry a heavy yaoi share — on by default (yuri is unaffected)",
   "common.retry": "Retry",

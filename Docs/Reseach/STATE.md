@@ -13,7 +13,7 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
 | 1 | Nekopost feed (type `n` + AI lists) + Browse filter sheet (lazy tag cloud + search, multi-select Type, hide 18+/AI, "… 18+ / AI" type chips) | committed — 403 tests, analyze clean |
 | 2 | Cover-to-detail `Hero` transition (Library → detail first, then Browse) | committed — 404 tests, analyze clean |
 | 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | committed — 7 tests (6 repo/codec + 1 widget), Kotlin compiled |
-| 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | adapter written by a worker, not yet wired — see "Adapter hand-off" below |
+| 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | committed — 535 tests, analyze clean. Known limits: detail costs 1 request per 10 chapters (uncapped), Canvas genre pages 2+ are ignored by the site (single page), no timestamps on genre/search cards |
 | 5 | Bookstore tab (6 sites, free chapters only, sort by update, yaoi filter) | adapters written by workers, not yet wired — readaivel left out (Turnstile-gated reader) |
 | 6 | Docs sync (SOURCES, PLAN_NOTES, HANDOFF, CHANGELOG, README, AGENTS) | at the end |
 
