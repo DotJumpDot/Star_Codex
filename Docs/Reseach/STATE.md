@@ -12,9 +12,9 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
 | 0 | Research archive (`Docs/Reseach/`) + batch plan (PLAN_NOTES) | committed |
 | 1 | Nekopost feed (type `n` + AI lists) + Browse filter sheet (lazy tag cloud + search, multi-select Type, hide 18+/AI, "… 18+ / AI" type chips) | committed — 403 tests, analyze clean |
 | 2 | Cover-to-detail `Hero` transition (Library → detail first, then Browse) | committed — 404 tests, analyze clean |
-| 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | not started |
-| 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | not started — spec ready: [webtoons.md](webtoons.md) |
-| 5 | Bookstore tab (7 sites, free chapters only, sort by update, yaoi filter) | not started — specs ready for kairew, readtoon, pengi, duckki, readrealm, chaply |
+| 3 | Backup file export/import (text JSON; `star_codex/backup` method channel) | committed — 7 tests (6 repo/codec + 1 widget), Kotlin compiled |
+| 4 | Webtoon tab (webtoons.com source + drawer tab + scoped search) | adapter written by a worker, not yet wired — see "Adapter hand-off" below |
+| 5 | Bookstore tab (6 sites, free chapters only, sort by update, yaoi filter) | adapters written by workers, not yet wired — readaivel left out (Turnstile-gated reader) |
 | 6 | Docs sync (SOURCES, PLAN_NOTES, HANDOFF, CHANGELOG, README, AGENTS) | at the end |
 
 ## Unit 1 — what landed (files)
@@ -53,6 +53,53 @@ the design live in [`../PLAN_NOTES.md`](../PLAN_NOTES.md) → section
   `pump(const Duration(milliseconds: 600))`, not just `pump()`.
 - A shrinking scroll view clamps its offset through a ballistic
   animation; it does not jump.
+
+## Unit 3 — what landed (files)
+
+- `app/lib/data/backup/backup_models.dart`: `BackupData` / `BackupSeries` /
+  `BackupChapter` / `BackupLink` + `encode()` / `decode()`
+  (`starcodex-backup` format, version 1; newer versions are rejected).
+- `app/lib/data/backup/backup_repo.dart`: `BackupRepo.export()` (series in
+  the library OR with progress/history), `BackupRepo.import()` — ONE
+  transaction, merge semantics, local progress wins, links/chapters of
+  unknown sources skipped, restored links/chapters get `fetched_at = 0`.
+- `app/lib/data/backup/backup_files.dart`: `MethodChannel
+  ('star_codex/backup')` — `createDocument` / `openDocument` / content
+  `write` / `read`; `suggestedName()` →
+  `starcodex-backup-YYYYMMDD-HHMM.json`.
+- `app/lib/ui/settings/settings_backup_section.dart`: export + import
+  tiles (import asks for confirmation first, then pushes the imported
+  settings through `settingsProvider` and reloads the library).
+- `MainActivity.kt`: the second channel (`onActivityResult` resolves the
+  pending picker result; IO on a worker thread).
+- Tests: `test/backup_test.dart` (phone A → file → phone B, idempotent
+  merge, unknown sources), `test/settings_backup_section_test.dart`.
+
+### Gotchas learned in unit 3
+
+- `FlutterActivity.onActivityResult(int, int, Intent)` is `protected
+  void` — override it; no `registerForActivityResult`.
+- sqflite on Android returns **−1** for `INSERT OR IGNORE` hits (the ffi
+  test shim returns 0) — never treat a non-zero return as a rowid.
+- `ChaptersDao.saveProgress` requires `completed`; `find()` returns a
+  `Chapter` (take `.id!`), and `listForSeries` is newest-first.
+- `Icons.settings_restore` does not exist in this Material Icons set —
+  `Icons.download_for_offline` is used for the import tile.
+
+## Adapter hand-off (units 4–5 input, 2026-12-03)
+
+Each worker shipped only new files under `app/lib/data/sources/<name>/`
+plus one test file + fixtures. Verification numbers are the workers' own.
+
+| Adapter | Files | Tests | Free marker | Adult marker | Open issues |
+|---|---|---|---|---|---|
+| `kairew` | `kairew_source.dart`, `kairew_api.dart`, `kairew_parse.dart` | 18 | `price_type == "free"` | `is_age_18_plus` | **Episode images need the session cookie pair + a grant from the reader-page GET** — `SafeHttp`/`ImagePipeline` have no per-source cookie jar → pages would 403 until that infra exists. Feed paging on `/episodes` is ignored → chapters via `search-episode`. |
+| `nuxtshop` (pengi, duckki) | `configs.dart`, `nuxtshop_source.dart`, `nuxtshop_parse.dart` | 23 | `sell == false` | `nsfw` | API + image hosts answer 403 to curl → everything rides the WAF ladder. Pengi reader images via `data-lazy-src`. |
+| `webtoon` | `webtoon_source.dart`, `webtoon_parse.dart` | 23 | (no coin shop on TH) | `data-title-unsuitable-for-children="true"` | `imageReferer` must be exactly `https://www.webtoons.com/`; `.pstatic.net` is not a registered image host (strict queue); detail costs 1 request per 10 chapters; Canvas genre paging is ignored by the site (page 2+ empty). |
+| `readtoon` | `readtoon_source.dart`, `readtoon_flight.dart`, `readtoon_reader.dart`, `readtoon_crypto.dart` | 25 | `isPaid == false` | `age_rating == "R"` | Pages are client-side AES (guest exchange implemented + live-verified). The adult genre needs a `rt_guest_mature=1` cookie → invisible without a cookie mechanism. Image hosts 403 without `Referer`. |
+| `readrealm` | `readrealm_source.dart`, `readrealm_parse.dart` | 15 | `book_chapter_price == "0"` | `book_rating == "NC"` | Feed = 4 requests/page (2 type searches + 2 stamp windows); detail 1 + chapters/50. |
+| `chaply` | `chaply_source.dart`, `chaply_parse.dart`, `chaply_font.dart` | 16 | `isFree` | `contentRating != NORMAL` | Novels are font-ciphered (53-entry PUA→Thai table, 40/40 on sampled chapters). Needs a browser UA (SafeHttp default passes). |
+| readaivel | — | — | — | — | **Not adapted**: the reader needs a Cloudflare-Turnstile guest session. Left out of Bookstore. |
 
 ## Decisions still open (ask the user once units 4–5 are reached)
 

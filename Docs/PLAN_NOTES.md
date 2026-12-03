@@ -2239,7 +2239,26 @@ whole batch; each unit lands as its own checklist commit):
   (`star_codex/backup`) in `MainActivity.kt` opens Android's document
   picker (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, `application/
   json`) and writes/reads the chosen document; Dart builds and parses the
-  JSON. No pub dependency is added.
+  JSON. No pub dependency is added. (`FlutterActivity` is a plain
+  `Activity`, not a `ComponentActivity` — `registerForActivityResult` is
+  unavailable there, so the channel uses the classic
+  `startActivityForResult` + `onActivityResult` pair with one pending
+  reply; read/write run off the main thread like the image slicer.)
+- **Backup code.** `data/backup/backup_models.dart` (model + codec,
+  `BackupFormatException` for foreign files and NEWER versions),
+  `backup_repo.dart` (`BackupRepo.export` / `import` — ONE transaction on
+  import; links and chapters of sources this build does not know are
+  skipped; `fetched_at = 0` marks restored rows stale), `backup_files.dart`
+  (the channel), `backup_providers.dart`; UI `ui/settings/
+  settings_backup_section.dart` (Settings → สำรองและกู้คืนข้อมูล: export
+  tile, import tile behind a confirm dialog; imported settings are pushed
+  through `settingsProvider` so theme etc. apply at once, then the Library
+  reloads). Chapter identity is (series, source, number), so a later
+  chapter-list refresh updates the restored row and its read state
+  survives — a bare "started" marker (page 0, not completed) is encoded as
+  `"started": true`. Tests: `backup_test.dart` (codec, rejections, phone A
+  → file → phone B, merge idempotency + local-progress-wins, unknown
+  sources), `settings_backup_section_test.dart` (mocked channel).
 - **Cover transition.** `ui/cover_hero.dart` (`CoverHero`): tag
   `series-cover-<seriesId>`; a cover that renders from a known blob file
   remembers its path, and the detail SKELETON paints that file inside the

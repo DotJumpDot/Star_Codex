@@ -2,6 +2,19 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-03 — Feature: backup file (export/import). Settings → สำรองและ
+  กู้คืนข้อมูล writes ONE small JSON text file with the library, the
+  favorite ladder, categories, tags, every chapter that has reading
+  progress or history, and all settings — no images, no page lists (covers
+  and pages download again from the sites after an import). Import MERGES
+  into another phone and never deletes: series by `title_norm`, source
+  links and chapters restored as stale rows so the next open refreshes
+  them, read progress already on the device always wins, one transaction.
+  The Android system document picker is reached through a tiny method
+  channel in `MainActivity.kt` — no new dependency, no storage permission.
+  Tests: codec round trip and rejections, phone A → file → phone B, merge
+  idempotency, unknown sources skipped, the export flow with a mocked
+  picker.
 - 2026-12-03 — Feature: cover → detail transition. Tapping a cover in the
   Library grid/list — or on a Browse card of a series already in the
   database — now flies the cover into the detail page instead of only

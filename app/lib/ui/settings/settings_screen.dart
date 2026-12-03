@@ -5,10 +5,12 @@ import '../../core/i18n/i18n.dart';
 import '../../core/settings_provider.dart';
 import '../shell/star_app_bar.dart';
 import 'appearance_section.dart';
+import 'settings_backup_section.dart';
 import 'settings_storage_sources.dart';
 
 /// Settings tab (Plan/14, reworked): Language / Appearance / Reading /
-/// Novel / Navigation / Library sections + storage, sources, about. EVERY
+/// Novel / Navigation / Library sections + storage, backup, sources,
+/// about. EVERY
 /// control writes through settings_dao immediately (no Save button) and
 /// hot-applies where the consuming side is reactive (theme, font,
 /// language, sources).
@@ -171,6 +173,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
 
           const StorageSection(),
+          const BackupSection(),
           const SourcesSection(),
           const AboutSection(),
         ],
