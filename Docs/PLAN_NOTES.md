@@ -2331,7 +2331,20 @@ whole batch; each unit lands as its own checklist commit):
   Thai-month table (`พ.ย.`/`ธ.ค.` …) because `core/utils/thai.dart`
   `parseSiteDate` cannot parse those today (left as a shared-util fix for
   later).
-- **Tests.** 546 total, analyze clean; new coverage: cookie store + both
+- **WAF ladder, JSON APIs (2026-12-03, found on-device).** duckki's zone
+  answers a challenged JSON POST with an **empty 204** (`server:
+  cloudflare`) — an empty 204 on a non-GET is now challenge-shaped on
+  every lane. On the WebView tier a JSON POST runs as a same-origin
+  `fetch()` inside the cleared page (`WebviewGate.postJsonInPage`):
+  `cf_clearance` is bound to the engine/UA/IP that solved it, so
+  relaying the cookie to cronet can stay challenged, and a form
+  navigation cannot carry JSON. Form POSTs (niceoppai) keep the
+  `postUrl` tier. After a solve, GET bytes are re-fetched through cronet
+  with the freshly relayed clearance; the solved document is only the
+  fallback (its `outerHTML` is not the API's body). Never automate the
+  captcha itself; interactive challenges stay behind the visible
+  manual-unlock dialog.
+- **Tests.** 551 total, analyze clean; new coverage: cookie store + both
   lanes, JSON POST lane body, Bookstore feed order (round-robin +
   neighbour key, and the main-tab control case), v15/v16 migrations,
   scope/tab mapping, tag-cloud filter sheet, Hero pairing, backup
