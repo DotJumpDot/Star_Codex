@@ -53,7 +53,14 @@ class ResultCard extends StatelessWidget {
     final theme = Theme.of(context);
     final primary = group.primary;
     final type = group.type ?? group.dbType;
+    // "มังฮวา 18+" / "นิยาย AI" — only when the listing or a stored tag
+    // says so (user request 2026-12-03); unknown stays plain.
     final typeLabel = _typeLabel(context, type);
+    final chipLabel = typeLabel == null
+        ? null
+        : '$typeLabel'
+              '${group.isAdult ? ' 18+' : ''}'
+              '${group.isAi ? ' AI' : ''}';
 
     String? updated;
     final lastMs = group.lastUpdatedMs;
@@ -160,8 +167,8 @@ class ResultCard extends StatelessWidget {
                             children: [
                               // Type chip always leads the row (user QA
                               // 2026-10-18) — per-type color, one glance.
-                              if (typeLabel != null)
-                                TypeChip(label: typeLabel, type: type),
+                              if (chipLabel != null)
+                                TypeChip(label: chipLabel, type: type),
                               for (final badge in badges.entries)
                                 _SourceBadge(
                                   label: badge.value.$1,
@@ -184,7 +191,7 @@ class ResultCard extends StatelessWidget {
                                 hasMeta:
                                     group.chapterCount != null ||
                                     updated != null,
-                                typeLabel: typeLabel,
+                                typeLabel: chipLabel,
                                 chipLabels: [
                                   for (final b in badges.values) b.$1,
                                 ],

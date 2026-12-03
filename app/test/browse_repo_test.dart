@@ -23,6 +23,8 @@ BrowseCandidate cand(
   String? urlPrefix = 'x',
   String? cover,
   int? updated,
+  bool adult = false,
+  bool ai = false,
 }) => BrowseCandidate(
   sourceId: source,
   referer: 'https://r/',
@@ -32,6 +34,8 @@ BrowseCandidate cand(
   type: type,
   coverUrl: cover,
   lastUpdatedMs: updated,
+  isAdult: adult,
+  isAi: ai,
 );
 
 void main() {
@@ -175,8 +179,103 @@ void main() {
     });
 
     test('type filter keeps matching type only', () {
-      final kept = filterGroups(groups, const BrowseFilters(type: 'manhwa'));
+      final kept = filterGroups(groups, const BrowseFilters(types: {'manhwa'}));
       expect(kept.map((g) => g.displayTitle), ['Long Series']);
+    });
+
+    // User request 2026-12-03: Type is multi-select, 18+/AI titles can be
+    // hidden, and a card counts as adult/AI only on a real signal.
+    test('type filter is multi-select; an empty set filters nothing', () {
+      final kept = filterGroups(
+        groups,
+        const BrowseFilters(types: {'manhwa', 'manga'}),
+      );
+      expect(kept.map((g) => g.displayTitle),
+          ['Long Series', 'Short Series', 'Oneshot']);
+      expect(filterGroups(groups, const BrowseFilters(types: {})), hasLength(3));
+    });
+
+    test('unknown type fails an active type filter (honesty rule)', () {
+      final withUnknown = mergeIntoGroups(const [], [
+        cand('a', 'Untyped'),
+        cand('a', 'Typed', type: 'novel'),
+      ]);
+      final kept =
+          filterGroups(withUnknown, const BrowseFilters(types: {'novel'}));
+      expect(kept.map((g) => g.displayTitle), ['Typed']);
+    });
+
+    test('hide 18+: listing flag or a stored adult tag; default stays off',
+        () {
+      final mixed = mergeIntoGroups(const [], [
+        cand('a', 'Listing Adult', adult: true),
+        cand('a', 'Tagged Mature'),
+        cand('a', 'Plain'),
+      ]);
+      mixed[1].dbTags = ['Mature', 'Fantasy'];
+      expect(mixed.map((g) => g.isAdult), [true, true, false]);
+      final kept = filterGroups(mixed, const BrowseFilters(hideAdult: true));
+      expect(kept.map((g) => g.displayTitle), ['Plain']);
+      expect(
+        filterGroups(mixed, const BrowseFilters()),
+        hasLength(3),
+        reason: 'adult titles simply show "18+" on their chip by default',
+      );
+    });
+
+    test('adult tag markers are narrow — ordinary tags never match', () {
+      for (final tag in [
+        '18+',
+        'นิยาย 18+',
+        'Adult',
+        'เฉพาะผู้ใหญ่',
+        'Mature Themes',
+        'Smut',
+        'R18',
+        'NSFW',
+      ]) {
+        expect(isAdultTag(tag), isTrue, reason: tag);
+      }
+      for (final tag in [
+        'Ecchi',
+        'Romance',
+        'School Life',
+        'Action',
+        'ประถม',
+        'Aion',
+      ]) {
+        expect(isAdultTag(tag), isFalse, reason: tag);
+      }
+    });
+
+    test('hide AI: AI-section listing or the stored AI tag', () {
+      final mixed = mergeIntoGroups(const [], [
+        cand('a', 'From Ai Feed', ai: true),
+        cand('a', 'Tagged Ai'),
+        cand('a', 'Human'),
+      ]);
+      mixed[1].dbTags = ['AI', 'Fantasy'];
+      expect(isAiTag('ai'), isTrue);
+      expect(isAiTag('Aion'), isFalse, reason: 'exact match only');
+      expect(mixed.map((g) => g.isAi), [true, true, false]);
+      final kept = filterGroups(mixed, const BrowseFilters(hideAi: true));
+      expect(kept.map((g) => g.displayTitle), ['Human']);
+    });
+
+    test('copyWith: clearTypes empties a multi-select; hide flags default off',
+        () {
+      const filters = BrowseFilters(
+        types: {'manga'},
+        hideAdult: true,
+        hideAi: true,
+      );
+      expect(filters.isDefault, isFalse);
+      expect(filters.copyWith(clearTypes: true).types, isEmpty);
+      expect(filters.copyWith(types: {'novel'}).types, {'novel'});
+      const fresh = BrowseFilters();
+      expect(fresh.hideAdult, isFalse);
+      expect(fresh.hideAi, isFalse);
+      expect(fresh.isDefault, isTrue);
     });
   });
 

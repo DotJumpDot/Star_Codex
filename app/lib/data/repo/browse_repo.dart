@@ -231,6 +231,8 @@ class BrowseRepo {
               type: item.type,
               lastUpdatedMs: adjusted,
               genres: item.genres,
+              isAdult: item.isAdult,
+              isAi: item.isAi,
             );
           }
         } catch (_) {
@@ -659,6 +661,8 @@ class BrowseRepo {
           chapterCountHint: item.chapterCountHint,
           type: item.type,
           lastUpdatedMs: item.lastUpdatedMs,
+          isAdult: item.isAdult,
+          isAi: item.isAi,
         ),
   ];
 

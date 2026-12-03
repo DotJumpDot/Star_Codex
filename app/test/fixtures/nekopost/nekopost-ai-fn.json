@@ -1,0 +1,94 @@
+{
+ "listProject": [
+  {
+   "pid": 18459,
+   "projectName": "(LN 13+) ทั้งที่ผมเป็นแค่คนธรรมดาแต่ทำไมสาวๆแผนกศิลปะการแสดงกลับไม่ยอมปล่อยตัวไปซะงั้น",
+   "projectType": "n",
+   "authorName": "膳所々",
+   "noChapter": 6,
+   "coverVersion": 1,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-12-02T16:33:05+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "4",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-12-03T02:03:54Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 17894,
+   "projectName": "ผมเสี่ยงชีวิตช่วยสาวแกลที่เกลียดผู้ชายเข้าไส้ แต่พอความแตกว่าเป็นผม เธอกลับออดอ้อนผมแค่คนเดียวซะงั้น",
+   "projectType": "n",
+   "authorName": "畑の箸鍋",
+   "noChapter": 104,
+   "coverVersion": 0,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-09-02T20:33:28+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "104",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-12-03T01:06:45Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 18434,
+   "projectName": "(LN 18+) พอสารภาพรักกับสาวที่ชอบแต่กลับได้น้องสาวฝาแฝดของเธอเป็นของแถมติดมาด้วยซะงั้น",
+   "projectType": "n",
+   "authorName": "Kagami Yuu",
+   "noChapter": 32,
+   "coverVersion": 5,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-12-01T15:36:24+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "23",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-12-03T01:00:00Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 18384,
+   "projectName": "【WN】อสูรสังหาร～เหล่าหญิงสาวที่ครวญครางใต้บทรักอันเร่าร้อนของสัตว์ร้ายผู้สาบานจะแก้แค้น กับเทพธิดาที่เป็นของผมเพียงผู้เดียว～",
+   "projectType": "n",
+   "authorName": "赤だし滑子",
+   "noChapter": 90,
+   "coverVersion": 2,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-11-15T08:38:05+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "1.89",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-12-03T00:00:00Z",
+    "Valid": true
+   }
+  }
+ ],
+ "paging": {
+  "pageNo": 1,
+  "pageSize": 12,
+  "totalRecord": 253,
+  "totalPages": 22
+ }
+}

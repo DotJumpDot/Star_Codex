@@ -17,6 +17,8 @@ class BrowseCandidate {
     this.chapterCountHint,
     this.type,
     this.lastUpdatedMs,
+    this.isAdult = false,
+    this.isAi = false,
   });
 
   final String sourceId;
@@ -28,9 +30,33 @@ class BrowseCandidate {
   final String? type;
   final int? lastUpdatedMs;
 
+  /// The listing marked this title 18+ (see `SourceSeries.isAdult`).
+  final bool isAdult;
+
+  /// The listing came from the site's AI section (`SourceSeries.isAi`).
+  final bool isAi;
+
   /// Prepared lazily through the title cache — see [_candidateCache].
   TitleCandidate get candidate => _candidateCache(title);
 }
+
+/// The stored tag an AI project carries (nekopost detail sets it from
+/// `aiLevel`, 2026-12-03). Exact, case-insensitive — "AI" is too short to
+/// match as a substring inside ordinary words.
+bool isAiTag(String tag) => tag.trim().toUpperCase() == 'AI';
+
+/// Stored tags that mark a series adult (user request 2026-12-03: the
+/// "hide 18+" filter and the "… 18+" type chip). Deliberately narrow —
+/// a false "18+" on a normal title is worse than a missing one — and
+/// matched case-insensitively against whole words/phrases. Thai sites
+/// spell the marker "18+", "เฉพาะผู้ใหญ่" or "นิยาย 18+".
+final RegExp adultMarkers = RegExp(
+  r'(^|[^0-9])18\s*\+|adult|mature|smut|hentai|nsfw|r18|เฉพาะผู้ใหญ่',
+  caseSensitive: false,
+);
+
+/// True when [tag] is an adult marker (see [adultMarkers]).
+bool isAdultTag(String tag) => adultMarkers.hasMatch(tag);
 
 /// Normalized-title cache for listing tiles. Grouping re-runs on every
 /// feed emission: each incoming tile is compared with every existing
@@ -116,6 +142,16 @@ class SearchGroup {
     }
     return null;
   }
+
+  /// Known-adult card (user request 2026-12-03): any member's listing flag,
+  /// or a stored tag that matches [adultMarkers]. Unknown stays false —
+  /// the chip is never guessed.
+  bool get isAdult =>
+      members.any((m) => m.isAdult) || dbTags.any(isAdultTag);
+
+  /// Known-AI card (user request 2026-12-03): a member from the site's AI
+  /// section, or the stored "AI" tag.
+  bool get isAi => members.any((m) => m.isAi) || dbTags.any(isAiTag);
 
   /// Primary Source = most chapters, tie → member order (source sort order;
   /// listings carry no timestamps — see Plan/05 drift addendum).
@@ -289,41 +325,60 @@ enum BrowseSortOrder {
 /// 2026-10-20): the list opens on latest-update ordering.
 class BrowseFilters {
   const BrowseFilters({
-    this.type,
+    this.types = const {},
     this.status,
+    this.hideAdult = false,
+    this.hideAi = false,
     this.minChapters = 0,
     this.hideOneshot = false,
     this.tags = const {},
     this.sort = BrowseSortOrder.latestUpdate,
   });
 
-  final String? type; // 'manga'|'manhwa'|'manhua'|'novel'
+  /// Allowed types; EMPTY = no type filter. A set since 2026-12-03 (user
+  /// request: pick two or three of manga / manhwa / manhua / novel at
+  /// once — it used to be a single choice).
+  final Set<String> types;
   final String? status; // 'ongoing'|'completed'
+
+  /// Drop cards known to be 18+ ([SearchGroup.isAdult]). Default OFF —
+  /// adult titles simply show "… 18+" on their type chip.
+  final bool hideAdult;
+
+  /// Drop cards known to be AI ([SearchGroup.isAi]). Default OFF — they
+  /// show "… AI" on the type chip.
+  final bool hideAi;
   final int minChapters; // 0 = off
   final bool hideOneshot;
   final Set<String> tags;
   final BrowseSortOrder sort;
 
   bool get isDefault =>
-      type == null &&
+      types.isEmpty &&
       status == null &&
+      !hideAdult &&
+      !hideAi &&
       minChapters == 0 &&
       !hideOneshot &&
       tags.isEmpty &&
       sort == BrowseSortOrder.latestUpdate;
 
   BrowseFilters copyWith({
-    String? type,
-    bool clearType = false,
+    Set<String>? types,
+    bool clearTypes = false,
     String? status,
     bool clearStatus = false,
+    bool? hideAdult,
+    bool? hideAi,
     int? minChapters,
     bool? hideOneshot,
     Set<String>? tags,
     BrowseSortOrder? sort,
   }) => BrowseFilters(
-    type: clearType ? null : (type ?? this.type),
+    types: clearTypes ? const {} : (types ?? this.types),
     status: clearStatus ? null : (status ?? this.status),
+    hideAdult: hideAdult ?? this.hideAdult,
+    hideAi: hideAi ?? this.hideAi,
     minChapters: minChapters ?? this.minChapters,
     hideOneshot: hideOneshot ?? this.hideOneshot,
     tags: tags ?? this.tags,
@@ -336,13 +391,18 @@ class BrowseFilters {
 /// series row exists (visited detail / added to library), and stay honest
 /// no-ops otherwise (Plan/08 §3).
 List<SearchGroup> filterGroups(List<SearchGroup> groups, BrowseFilters f) {
+  final byType = f.types.isNotEmpty;
   return groups
       .where((g) {
         final chapters = g.chapterCount ?? 0;
         if (f.hideOneshot && chapters <= 1) return false;
         if (f.minChapters > 0 && chapters < f.minChapters) return false;
-        final type = g.type ?? g.dbType;
-        if (f.type != null && type != f.type) return false;
+        // Unknown type (no listing badge, never materialized) fails a type
+        // filter — the same honesty rule as status/tags below.
+        final type = g.type ?? g.dbType ?? '';
+        if (byType && !f.types.contains(type)) return false;
+        if (f.hideAdult && g.isAdult) return false;
+        if (f.hideAi && g.isAi) return false;
         if (f.status != null && g.dbStatus != f.status) return false;
         if (f.tags.isNotEmpty && !f.tags.any((tag) => g.dbTags.contains(tag))) {
           return false;

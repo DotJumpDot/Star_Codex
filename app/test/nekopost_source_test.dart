@@ -16,11 +16,12 @@ String fixture(String name) =>
     File('test/fixtures/nekopost/$name').readAsStringSync();
 
 /// Fake transport: matches URL + JSON body → canned bytes, and records
-/// the last request body so tests can assert the wire format.
+/// every (uri, body) call so tests can assert the wire format.
 class FakeApi {
   final handlers = <bool Function(Uri, Object?)>[];
   final responses = <List<int>>[];
-  Object? lastBody;
+  final calls = <(Uri, Object?)>[];
+  Object? get lastBody => calls.isEmpty ? null : calls.last.$2;
 
   void on(bool Function(Uri, Object?) match, String body) {
     handlers.add(match);
@@ -31,7 +32,7 @@ class FakeApi {
         rateLimiter: RateLimiter(seed: 1),
         fetcher: (uri, Options options) async {
           final body = options.extra?['safe_http_body'];
-          lastBody = body;
+          calls.add((uri, body));
           for (var i = 0; i < handlers.length; i++) {
             if (handlers[i](uri, body)) {
               return Response<List<int>>(
@@ -84,6 +85,16 @@ void main() {
           fixture('nekopost-latest.json'));
       api.on((u, _) => u.path.endsWith('/api/project/search'),
           fixture('nekopost-search.json'));
+      api.on(
+          (u, b) =>
+              u.path.endsWith('/api/project/list/ai') &&
+              (b as Map)['type'] == 'fn',
+          fixture('nekopost-ai-fn.json'));
+      api.on(
+          (u, b) =>
+              u.path.endsWith('/api/project/list/ai') &&
+              (b as Map)['type'] == 'cm',
+          fixture('nekopost-ai-cm.json'));
       api.on((u, b) =>
               u.path.endsWith('/api/project/detail2') &&
               (b as Map)['pid'] == 4013,
@@ -124,6 +135,72 @@ void main() {
       expect(novel.chapterCountHint, 12);
       expect(api.lastBody, isA<Map>());
       expect((api.lastBody as Map)['paging'], isNotNull);
+    });
+
+    // User request 2026-12-03: the /novel page (type n) and the /ai_project
+    // page must reach the feed. `project/latest` excludes AI projects, so
+    // they need their own endpoint; /comic (c) stays out.
+    test('latest: requests m + f + n and both AI lists, AI rows merge in',
+        () async {
+      final items = await source.latest();
+      final latestTypes = [
+        for (final (u, b) in api.calls)
+          if (u.path.endsWith('/api/project/latest')) (b as Map)['type'],
+      ]..sort();
+      expect(latestTypes, ['f', 'm', 'n']);
+      final aiCalls = [
+        for (final (u, b) in api.calls)
+          if (u.path.endsWith('/api/project/list/ai')) b as Map,
+      ];
+      expect(aiCalls.map((b) => b['type']).toSet(), {'cm', 'fn'});
+      for (final b in aiCalls) {
+        expect(b['aiLevel'], 'MAJOR_AI');
+        expect(b['sort'], 'latest');
+      }
+      // AI novel (projectType n) and AI comic (projectType m) both surface
+      // with the stamp + chapter hint of the project-summary row shape.
+      final aiNovel = items.firstWhere((s) => s.url == 'nekopost:project:18459');
+      expect(aiNovel.type, 'novel');
+      expect(aiNovel.chapterCountHint, 4);
+      expect(
+        aiNovel.lastUpdatedMs,
+        DateTime.parse('2026-12-03T02:03:54Z').millisecondsSinceEpoch,
+      );
+      final aiComic = items.firstWhere((s) => s.url == 'nekopost:project:18146');
+      expect(aiComic.type, 'manga');
+      expect(aiComic.chapterCountHint, 82);
+      // The regular m feed still leads, and nothing is listed twice.
+      expect(items.first.url, 'nekopost:project:15696');
+      expect(items.map((s) => s.url).toSet().length, items.length);
+    });
+
+    test('detail: mature and AI flags become stored 18+ / AI tags', () async {
+      api.on(
+          (u, b) =>
+              u.path.endsWith('/api/project/detail2') &&
+              (b as Map)['pid'] == 4242,
+          jsonEncode({
+            'projectInfo': {
+              'Project': {
+                'pid': 4242,
+                'projectName': 'Flag test',
+                'projectType': 'n',
+                'status': 1,
+                'flgMature': 'Y',
+                'aiLevel': 'MAJOR_AI',
+              },
+              'ListCate': [
+                {'CateName': 'Fantasy'},
+              ],
+              'ListChapter': [],
+            },
+          }));
+      final detail = await source.detail('nekopost:project:4242');
+      expect(detail.tags, containsAll(['Fantasy', '18+', 'AI']));
+      // The plain manga fixture carries neither flag → neither tag.
+      final plain = await source.detail('nekopost:project:4013');
+      expect(plain.tags, isNot(contains('18+')));
+      expect(plain.tags, isNot(contains('AI')));
     });
 
     test('detail: manga — tags, status, ascending chapters', () async {

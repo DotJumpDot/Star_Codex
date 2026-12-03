@@ -126,9 +126,15 @@ class NekopostSource implements Source {
     ];
   }
 
-  /// Latest feed = manga (type m) + translated novels (f) interleaved
-  /// (each listing is already newest-first; novels must not vanish from
-  /// Browse — decision D3). Original novels (n) surface via search.
+  /// Latest feed = the site's /manga (m) + /original_novel (f) + /novel
+  /// (n) listings (each already newest-first; novels must not vanish from
+  /// Browse — decision D3) PLUS the /ai_project lists (user request
+  /// 2026-12-03): `project/latest` EXCLUDES AI projects entirely — probed
+  /// 2026-12-03, 0 of 50 AI novels and 0 of 8 AI comics appear in the
+  /// regular feeds — so they come from `project/list/ai`: comics `cm` +
+  /// novels `fn`, `MAJOR_AI` (the site page's own default), newest first.
+  /// `/comic` (c) stays out on purpose (user: newbie artists, not of
+  /// interest). Deduped by pid.
   @override
   Future<List<SourceSeries>> latest({
     int page = 1,
@@ -137,6 +143,9 @@ class NekopostSource implements Source {
     final results = await Future.wait([
       _latestType('m', page),
       _latestType('f', page),
+      _latestType('n', page),
+      _aiLatest('cm', page),
+      _aiLatest('fn', page),
     ]);
     final seen = <String>{};
     return [
@@ -144,6 +153,51 @@ class NekopostSource implements Source {
         for (final s in list)
           if (seen.add(s.url)) s,
     ];
+  }
+
+  /// `project/list/ai` rows are PROJECT summaries (`listProject`), not
+  /// newest-chapter records: the update stamp is `latestRelease` and the
+  /// chapter hint `latestChapterNo` — both Laravel sql-null structs.
+  Future<List<SourceSeries>> _aiLatest(String type, int page) async {
+    final response = await _post('project/list/ai', {
+      'type': type,
+      'aiLevel': 'MAJOR_AI',
+      'sort': 'latest',
+      'paging': {'pageNo': page, 'pageSize': 15},
+    });
+    if (response is! Map<String, Object?>) _notMap(response);
+    final list = response['listProject'] as List<Object?>? ?? const [];
+    return [
+      for (final raw in list)
+        if (raw is Map<String, Object?>)
+          SourceSeries(
+            url: _projectUrl((raw['pid'] as num).toInt()),
+            title: raw['projectName'] as String? ?? '',
+            coverUrl: _coverUrl(
+              (raw['pid'] as num).toInt(),
+              raw['coverVersion'],
+            ),
+            chapterCountHint:
+                parseChapterNumber(_sqlNull(raw['latestChapterNo']) ?? '')
+                    ?.toInt() ??
+                (raw['noChapter'] as num?)?.toInt(),
+            lastUpdatedMs: _isoToMs(
+              _sqlNull(raw['latestRelease']) ?? _sqlNull(raw['updateDate']),
+            ),
+            type: _typeFor(raw['projectType']),
+            isAi: true,
+          ),
+    ];
+  }
+
+  /// Laravel sql-null struct `{"String": "…", "Valid": true}` → the string
+  /// when valid, else null. A plain string passes through.
+  static String? _sqlNull(Object? v) {
+    if (v is String) return v;
+    if (v is! Map<String, Object?>) return null;
+    final valid = v['Valid'];
+    if (valid != true && valid != 1) return null;
+    return v['String'] as String?;
   }
 
   Future<List<SourceSeries>> _latestType(String type, int page) async {
@@ -188,10 +242,7 @@ class NekopostSource implements Source {
   SourceSeries _seriesFromSummary(Map<String, Object?> raw) {
     final pid = (raw['pid'] as num).toInt();
     // updateDate is a sql-null struct: {"String": "...", "Valid": true}.
-    final upd = raw['updateDate'];
-    final updMs = upd is Map<String, Object?>
-        ? _isoToMs(upd['String'] as String?)
-        : null;
+    final updMs = _isoToMs(_sqlNull(raw['updateDate']));
     return SourceSeries(
       url: _projectUrl(pid),
       title: raw['projectName'] as String? ?? '',
@@ -230,6 +281,12 @@ class NekopostSource implements Source {
     final title = project['projectName'] as String? ?? '';
     final alias = (project['aliasName'] as String?)?.trim() ?? '';
     final categories = info['ListCate'] as List<Object?>? ?? const <Object?>[];
+    // Content flags ride the detail payload as 'Y'/'N' strings: a mature
+    // title gets a stored "18+" tag (the Browse "hide 18+" filter and the
+    // "… 18+" type chip read stored tags — 2026-12-03) and an AI project
+    // (the /ai_project page's `MAJOR_AI` level) a stored "AI" tag.
+    final mature = project['flgMature'] == 'Y';
+    final ai = project['aiLevel'] == 'MAJOR_AI';
 
     final chapters = [
       for (final raw in info['ListChapter'] as List<Object?>? ?? const [])
@@ -246,6 +303,8 @@ class NekopostSource implements Source {
             if (c['CateName'] is String &&
                 (c['CateName'] as String).trim().isNotEmpty)
               (c['CateName'] as String).trim(),
+        if (mature) '18+',
+        if (ai) 'AI',
       ],
       type: _typeFor(project['projectType']),
       status: _statusFor(statusInt),

@@ -97,6 +97,8 @@ class SourceSeries {
     this.type,
     this.lastUpdatedMs,
     this.genres = const [],
+    this.isAdult = false,
+    this.isAi = false,
   });
 
   final String url;
@@ -114,6 +116,20 @@ class SourceSeries {
   /// "Yaoi - มังงะวาย"). Most sources don't put genres on cards; used by
   /// the Mix tab's yaoi filter before any detail fetch happened.
   final List<String> genres;
+
+  /// The LISTING itself marks the title 18+ (kairew `is_age_18_plus`,
+  /// readtoon `age_rating`, …) — user request 2026-12-03: the browse type
+  /// chip then reads "Manhwa 18+" and the "hide 18+" filter drops it.
+  /// Set ONLY when the site says so; never guessed from titles. A detail
+  /// page's adult-ness reaches the card through stored tags instead
+  /// (`adultMarkers` in browse_merge.dart).
+  final bool isAdult;
+
+  /// The LISTING comes from the site's AI section (nekopost's
+  /// `project/list/ai`, user request 2026-12-03): the type chip reads
+  /// "Novel AI" and the "hide AI" filter drops it. Detail-level AI flags
+  /// reach the card through the stored "AI" tag.
+  final bool isAi;
 }
 
 class SourceSeriesDetail {

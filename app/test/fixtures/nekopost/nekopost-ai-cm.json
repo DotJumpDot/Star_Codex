@@ -1,0 +1,94 @@
+{
+ "listProject": [
+  {
+   "pid": 18146,
+   "projectName": "เกิดใหม่เป็นพ่อค้าต่างโลก ใช้สกิลข้ามมิติจัดชีวิตสโลว์ไลฟ์ฉบับเศรษฐี",
+   "projectType": "m",
+   "authorName": "Aoba",
+   "noChapter": 82,
+   "coverVersion": 0,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-11-15T20:23:54+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "82",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-11-27T18:49:40Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 18407,
+   "projectName": "ผู้หญิงที่ฉันช่วยชีวิตด้วยการทำ CPR มีลูกสาวเป็นฝาแฝดสาวสวยขวัญใจคนในชั้นเรียน",
+   "projectType": "m",
+   "authorName": "Yukawa Aqua",
+   "noChapter": 2,
+   "coverVersion": 0,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-11-17T15:19:25+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "2",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-11-17T08:27:49Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 18390,
+   "projectName": "บันทึกการเดินทางหนึ่งปีสุดท้ายของคุณชายตระกูลดยุก",
+   "projectType": "m",
+   "authorName": "Sanbon",
+   "noChapter": 43,
+   "coverVersion": 0,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-11-15T20:24:16+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "43",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-11-16T18:54:47Z",
+    "Valid": true
+   }
+  },
+  {
+   "pid": 16586,
+   "projectName": "ทาสบริษัทอย่างผม ดันถูกมังกรติดใจจนต้องเปิดไลฟ์โชว์สัตว์เลี้ยง ~ชีวิตทำฟาร์มมอนสเตอร์กับมังกรตัวจิ๋ว~",
+   "projectType": "m",
+   "authorName": "Kogare",
+   "noChapter": 61,
+   "coverVersion": 1,
+   "aiLevel": "MAJOR_AI",
+   "updateDate": {
+    "String": "2026-11-17T03:28:06+07:00",
+    "Valid": true
+   },
+   "latestChapterNo": {
+    "String": "61",
+    "Valid": true
+   },
+   "latestRelease": {
+    "String": "2026-11-14T20:06:21Z",
+    "Valid": true
+   }
+  }
+ ],
+ "paging": {
+  "pageNo": 1,
+  "pageSize": 12,
+  "totalRecord": 8,
+  "totalPages": 1
+ }
+}
