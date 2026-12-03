@@ -2,6 +2,30 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Fix: post-v1.9.0 reports. (1) **Novels are readable
+  again** — a per-series "paged"/"webtoon" choice (or a global default)
+  routed a text chapter into the image reader, whose `pages()` call
+  threw ("bad names") into a black error screen — and once the text DID
+  load the reader's Stack collapsed to the top bar's height, clipping
+  the chapter to a ~100 px black strip (the top bar was its only
+  non-positioned child; now pinned) and the chapter opens with ~2.5
+  blank lines above the first word. A `novel`-typed series
+  now always resolves to the text reader, the novel drawer offers only
+  auto/novel, and a text-less chapter that DOES have page images
+  (duckki renders some novels as images) hands over to the image
+  reader. (2) **pengi/duckki chapters open again** — their reader pages
+  are client-rendered Nuxt shells, so the raw HTML the adapters fetched
+  carried no images/prose and every chapter failed "no reader content";
+  the adapters now fall back to the WebView's rendered DOM (challenge
+  cleared, content settled, then `outerHTML`). Verified on-device:
+  33 page images + a real WebP per comic, pengi novel text 9.8 KB,
+  duckki image-novel pages. (3) **Bookstore cards show the FREE chapter
+  amount**, not the site's locked-inclusive total — coin-shop cards
+  materialize a detail in the background (bounded, memoized) and the
+  card prefers the stored per-source free count. (4) v1.9.0's
+  debug-only per-request network logging (every image included) was
+  removed — it made the debug build feel laggy. 555 tests green,
+  analyze clean.
 - 2026-12-04 — Release: v1.9.0 — version 1.9.0+33. Feature release on top
   of v1.8.1: a **Webtoon tab** (webtoons.com/th — free Originals +
   Canvas, own feed/search/genre scope), a **Bookstore tab** (six Thai

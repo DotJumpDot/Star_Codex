@@ -174,6 +174,39 @@ class WebviewGate {
     });
   }
 
+  /// Fetch a page's RENDERED HTML: navigate, solve any challenge, wait
+  /// until [readySelector] matches (the SPA has painted), then read
+  /// `document.documentElement.outerHTML`.
+  ///
+  /// pengi/duckki reader pages are CLIENT-rendered (2026-12-04): the raw
+  /// HTTP body is an empty Nuxt shell — the page images/text only exist
+  /// after hydration, so a plain fetch parses to nothing and every
+  /// chapter opened as a black error screen. [readySelector] names the
+  /// content that must appear; the wait also lets the node count settle
+  /// so a progressively rendered chapter is captured whole.
+  Future<LaneResponse> fetchRenderedHtml(
+    Uri uri, {
+    required String readySelector,
+    bool allowManualUnlock = false,
+    Duration readyTimeout = const Duration(seconds: 12),
+  }) async {
+    try {
+      await _boot();
+    } catch (e) {
+      throw NetException('webview boot failed: $e', uri: uri);
+    }
+    return _serial(() async {
+      final cleared =
+          await _loadUntilCleared(uri, allowManualUnlock: allowManualUnlock);
+      if (!cleared) {
+        throw NetException('cloudflare challenge not solved',
+            uri: uri, statusCode: 403);
+      }
+      await _waitForContent(readySelector, readyTimeout);
+      return _readDocument(uri);
+    });
+  }
+
   /// POST a form body through the WebView as a real document navigation
   /// (`postUrl`), solving the challenge first when one is up. Some zones
   /// challenge POSTs from EVERY non-browser client — curl, Dart and even
@@ -315,6 +348,42 @@ class WebviewGate {
       body: utf8.encode(html),
       headers: {'content-type': 'text/html; charset=utf-8'},
     );
+  }
+
+  /// Polls [selector] until it matches AND its node count stops growing
+  /// for a few samples (the SPA render settled), or [timeout] elapses.
+  /// Best-effort: on timeout the document is read anyway and the caller's
+  /// parser decides whether it is usable.
+  Future<void> _waitForContent(String selector, Duration timeout) async {
+    if (selector.isEmpty) return;
+    final deadline = DateTime.now().add(timeout);
+    final source =
+        'document.querySelectorAll(${jsonEncode(selector)}).length';
+    var last = -1;
+    var stable = 0;
+    while (DateTime.now().isBefore(deadline)) {
+      var count = 0;
+      try {
+        final value = await _controller!.evaluateJavascript(source: source);
+        if (value is int) {
+          count = value;
+        } else if (value is String) {
+          count = int.tryParse(value) ?? 0;
+        }
+      } catch (_) {
+        count = 0;
+      }
+      if (count > 0) {
+        if (count == last) {
+          stable++;
+          if (stable >= 3) return; // ~750 ms unchanged
+        } else {
+          stable = 0;
+        }
+        last = count;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
   }
 
   Future<bool> _loadUntilCleared(Uri uri,

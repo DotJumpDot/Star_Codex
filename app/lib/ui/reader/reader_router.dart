@@ -11,7 +11,14 @@ enum ReaderMode { webtoon, paged, novel }
 /// Plan/11 §Shared plumbing — the per-series override
 /// (`reader_mode_<seriesId>` ∈ auto|webtoon|paged|novel) wins over the
 /// type default: manga → paged, novel → novel, else webtoon.
+///
+/// A NOVEL has no image pages: an image-mode choice (per-series "paged" /
+/// "webtoon", or a global default of one) must never route it to the
+/// image readers — that only produced `pages()` → "bad names" → a black
+/// error screen the user could not read past (on-device report
+/// 2026-12-03). Novels always resolve to the text reader.
 ReaderMode resolveReaderMode(String? type, String? override) {
+  if (type == 'novel') return ReaderMode.novel;
   switch (override) {
     case 'webtoon':
       return ReaderMode.webtoon;

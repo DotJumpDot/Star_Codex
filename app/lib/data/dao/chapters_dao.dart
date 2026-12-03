@@ -153,6 +153,38 @@ class ChaptersDao {
     return rows.isEmpty ? null : Chapter.fromRow(rows.first);
   }
 
+  /// Chapter rows per series PER SOURCE — the FREE count on coin-shop
+  /// browse cards (adapters store only the free chapters, decision D; see
+  /// `Source.listingChapterCountsPaid`). The card shows the PRIMARY
+  /// source's list, so its own count is what matters, not the sum across
+  /// sibling links. One bulk query for a feed page.
+  Future<Map<int, Map<String, int>>> countsBySeries(Set<int> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await db.rawQuery(
+      'SELECT series_id, source_id, COUNT(*) AS n FROM chapters '
+      'WHERE series_id IN (${List.filled(ids.length, '?').join(',')}) '
+      'GROUP BY series_id, source_id',
+      ids.toList(),
+    );
+    final out = <int, Map<String, int>>{};
+    for (final r in rows) {
+      final id = (r['series_id'] as num).toInt();
+      out.putIfAbsent(id, () => {})[(r['source_id'] as String)] =
+          (r['n'] as num).toInt();
+    }
+    return out;
+  }
+
+  /// Free chapter rows stored for ONE series from ONE source.
+  Future<int> countForSeriesSource(int seriesId, String sourceId) async {
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS n FROM chapters '
+      'WHERE series_id = ? AND source_id = ?',
+      [seriesId, sourceId],
+    );
+    return (rows.first['n'] as num).toInt();
+  }
+
   Future<Chapter?> byId(int id) async {
     final rows =
         await db.query('chapters', where: 'id = ?', whereArgs: [id], limit: 1);

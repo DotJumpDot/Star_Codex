@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
 import 'dns_fallback.dart';
 import 'net_exception.dart';
@@ -123,6 +122,40 @@ class SafeHttp {
   Future<String> getHtml(Uri uri, {String? referer}) async {
     final page = await getHtmlPage(uri, referer: referer);
     return page.body;
+  }
+
+  /// GET a page's RENDERED HTML through the WebView: the challenge is
+  /// solved and the SPA hydrates before the document is read. Needed for
+  /// client-rendered pages whose raw HTTP body is an empty app shell —
+  /// pengi/duckki readers (2026-12-04): their page images/text only exist
+  /// in the hydrated DOM, so every chapter read used to fail with "no
+  /// reader content". [readySelector] names the content that must have
+  /// painted. Host validation matches every other request; a gate
+  /// without a WebView (tests/desktop) throws.
+  Future<String> getRenderedHtml(
+    Uri uri, {
+    String? referer,
+    required String readySelector,
+  }) async {
+    await _validate(uri);
+    final webview = _gate?.webview;
+    if (webview == null) {
+      throw NetException('webview unavailable', uri: uri);
+    }
+    final release = await _rateLimiter.acquire(uri.host);
+    try {
+      final page = await webview.fetchRenderedHtml(
+        uri,
+        readySelector: readySelector,
+      );
+      return utf8.decode(page.body, allowMalformed: true);
+    } on NetException {
+      rethrow;
+    } catch (e) {
+      throw NetException('rendered fetch failed: $e', uri: uri);
+    } finally {
+      release();
+    }
   }
 
   /// GET returning the body PLUS the response headers. The homepage
@@ -389,15 +422,6 @@ class SafeHttp {
       if (r.status >= 200 && r.status < 400 && !_challengeShaped(r, method)) {
         gate.noteSuccess(uri.host);
         SessionCookies.absorb(uri.host, [?r.headers['set-cookie']]);
-        if (kDebugMode) {
-          final body = r.body;
-          final text = body.length <= 300
-              ? utf8.decode(body, allowMalformed: true)
-              : '';
-          debugPrint('safe_http lane: ${uri.host} $lane ${r.status} '
-              '${body.length}B server=${r.headers['server']} '
-              'cf=${r.headers['cf-mitigated']} $text');
-        }
         return Response<List<int>>(
           requestOptions:
               RequestOptions(path: uri.toString(), method: 'GET'),
@@ -451,10 +475,6 @@ class SafeHttp {
             ));
         SessionCookies.absorb(
             uri.host, response.headers['set-cookie'] ?? const <String>[]);
-        if (kDebugMode) {
-          debugPrint('safe_http direct: ${uri.host} ${response.statusCode} '
-              '${response.data is List<int> ? (response.data as List<int>).length : -1}B');
-        }
         // A challenged POST can come back as an EMPTY 204 from the
         // Cloudflare edge (duckki, 2026-12-03) — dio treats it as a
         // success. Promote the host a tier instead of handing the empty

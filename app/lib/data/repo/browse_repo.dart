@@ -9,6 +9,7 @@ import '../dao/search_history_dao.dart';
 import '../dao/series_dao.dart';
 import '../dao/tags_dao.dart';
 import '../sources/source_api.dart';
+import '../sources/source_registry.dart' show bookstoreSourceIds;
 import '../storage/image_pipeline.dart';
 import 'browse_merge.dart';
 import 'series_repo.dart';
@@ -271,6 +272,7 @@ class BrowseRepo {
             coverUrl: l.coverUrl,
             chapterCountHint: l.lastChapterNumber?.toInt(),
             lastUpdatedMs: l.lastUpdatedAt,
+            listingCountsPaid: bookstoreSourceIds.contains(l.sourceId),
           ),
       ];
       final g = SearchGroup(members);
@@ -278,6 +280,8 @@ class BrowseRepo {
       g.dbSeriesId = row.id;
       g.dbType = row.type;
       g.dbLastUpdatedMs = await seriesDao.lastUpdatedAt(row.id!);
+      g.dbChapterCount =
+          await chaptersDao.countForSeriesSource(row.id!, g.primary.sourceId);
       g.dbTags = await tagsDao.tagsOf(row.id!);
       g.dbDescription = row.description;
       for (final l in links) {
@@ -343,6 +347,7 @@ class BrowseRepo {
     final stamps = await seriesDao.lastUpdatedAtMany(ids);
     final tags = await tagsDao.tagsOfMany(ids);
     final covers = await seriesDao.firstCoveredBySeries(ids);
+    final counts = await chaptersDao.countsBySeries(ids);
     for (final g in targets) {
       final norm = normalizeTitle(g.primary.title);
       final row = rows[norm] ?? rows[latinOnlyNorm(g.primary.title) ?? ''];
@@ -352,6 +357,7 @@ class BrowseRepo {
       g.dbSeriesId = id;
       g.dbType = row.type;
       g.dbLastUpdatedMs = stamps[id];
+      g.dbChapterCount = counts[id]?[g.primary.sourceId];
       g.dbTags = tags[id] ?? const [];
       g.dbDescription = row.description;
       final link = covers[id];
@@ -372,6 +378,8 @@ class BrowseRepo {
     g.dbSeriesId = row.id;
     g.dbType = row.type;
     g.dbLastUpdatedMs = await seriesDao.lastUpdatedAt(row.id!);
+    g.dbChapterCount =
+        await chaptersDao.countForSeriesSource(row.id!, g.primary.sourceId);
     g.dbTags = await tagsDao.tagsOf(row.id!);
     // Description: the card's leftover space under the chip row shows it
     // (user request 2026-10-22) — only materialized rows carry one.
@@ -429,6 +437,11 @@ class BrowseRepo {
   /// When the PRIMARY member's site writes no synopsis, ONE sibling
   /// member's detail is fetched description-only (≤2 tries) — go-manga's
   /// empty intro must not hide bully/up's (user's exact ask).
+  ///
+  /// Class 4 (user report 2026-12-03): a coin-shop listing counts LOCKED
+  /// chapters; the card shows the stored free count, so a dated+described
+  /// coin-shop card with no chapter rows yet is materialized too (bounded
+  /// by [maxFreeCountBackfill]).
   Future<void> materializeIncompleteGroups(
     List<SearchGroup> groups, {
     int budget = 12,
@@ -446,17 +459,33 @@ class BrowseRepo {
     // count bounds the call.
     var capSkipped = 1; // enter the first round
     for (var round = 0; round < 6 && capSkipped > 0; round++) {
-      final pending = <({SearchGroup group, bool crossProbe})>[];
+      final pending =
+          <({SearchGroup group, bool crossProbe, bool forceDetail})>[];
       var descriptionBackfill = 0;
+      var freeCountBackfill = 0;
       capSkipped = 0;
       for (final g in groups) {
         final crossProbe = g.needsMaterialization;
         var descriptionOnly = false;
+        var freeCount = false;
         if (!crossProbe) {
           final date = g.lastUpdatedMs;
           final dated = date != null && nowMs - date < staleMs;
           final described = (g.dbDescription ?? '').trim().isNotEmpty;
-          if (dated && described) continue; // complete — nothing to fetch
+          // A coin-shop listing's count covers chapters this app hides
+          // (locked/coin); the card shows the stored FREE count, so such
+          // a card stays incomplete until a detail saved the rows
+          // (user report 2026-12-03).
+          freeCount = bookstoreSourceIds.contains(g.primary.sourceId) &&
+              g.dbChapterCount == null;
+          if (dated && described && !freeCount) {
+            continue; // complete — nothing to fetch
+          }
+          if (freeCount && freeCountBackfill >= maxFreeCountBackfill) {
+            // Over the cap — left UNMEMOIZED for the next round.
+            capSkipped++;
+            continue;
+          }
           descriptionOnly = dated && !described; // class 3 (see doc above)
           if (descriptionOnly &&
               descriptionBackfill >= maxDescriptionBackfill) {
@@ -471,7 +500,12 @@ class BrowseRepo {
         if (at != null && nowMs - at < staleMs) continue;
         _materializedAt[url] = nowMs;
         if (descriptionOnly) descriptionBackfill++;
-        pending.add((group: g, crossProbe: crossProbe));
+        if (freeCount) freeCountBackfill++;
+        pending.add((
+          group: g,
+          crossProbe: crossProbe,
+          forceDetail: freeCount,
+        ));
       }
       if (pending.isEmpty) return;
       var next = 0;
@@ -484,9 +518,16 @@ class BrowseRepo {
             final primary = g.primary;
             final source = sourceById(primary.sourceId);
             if (source == null) continue;
-            final seriesId = rec.crossProbe
-                ? await seriesRepo.ensureSeries(g)
-                : await _refreshStale(g, source);
+            final int seriesId;
+            if (rec.crossProbe) {
+              seriesId = await seriesRepo.ensureSeries(g);
+            } else if (rec.forceDetail) {
+              // Straight to the detail: the free-count backfill needs the
+              // chapter rows, not a grid stamp shortcut.
+              seriesId = await seriesRepo.refreshDetail(g);
+            } else {
+              seriesId = await _refreshStale(g, source);
+            }
             final row = await seriesDao.byId(seriesId);
             if (row != null) {
               // EXACT row → card (no title-norm guessing): this is what puts
@@ -542,6 +583,12 @@ class BrowseRepo {
   /// can't fire 40 detail fetches at once — persistence plus later
   /// passes (pagination, revisits) pick up the remainder.
   static const maxDescriptionBackfill = 20;
+
+  /// Coin-shop free-count backfill per pass (class 4): the detail fetch
+  /// that reveals the free chapter list is bounded like the description
+  /// backfill so a fresh Bookstore page can't fire every card's detail
+  /// at once. Persistence means later passes only see the rest.
+  static const maxFreeCountBackfill = 10;
 
   /// Description-only sibling fallback: the primary member's site wrote
   /// no synopsis, so try up to 2 OTHER members' detail pages and persist
@@ -682,18 +729,21 @@ class BrowseRepo {
     ];
     return [
       for (final (r, item) in ordered)
-        BrowseCandidate(
-          sourceId: r.source.id,
-          referer: r.source.referer,
-          url: item.url,
-          title: item.title,
-          coverUrl: item.coverUrl,
-          chapterCountHint: item.chapterCountHint,
-          type: item.type,
-          lastUpdatedMs: item.lastUpdatedMs,
-          isAdult: item.isAdult,
-          isAi: item.isAi,
-        ),
+          BrowseCandidate(
+            sourceId: r.source.id,
+            referer: r.source.referer,
+            url: item.url,
+            title: item.title,
+            coverUrl: item.coverUrl,
+            chapterCountHint: item.chapterCountHint,
+            type: item.type,
+            lastUpdatedMs: item.lastUpdatedMs,
+            isAdult: item.isAdult,
+            isAi: item.isAi,
+            // Coin-shop listings count LOCKED chapters (decision D hides
+            // them): the card prefers the stored free count.
+            listingCountsPaid: bookstoreSourceIds.contains(r.source.id),
+          ),
     ];
   }
 

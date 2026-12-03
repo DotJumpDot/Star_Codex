@@ -1,14 +1,21 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (v1.9.0 released — Webtoon + Bookstore tabs,
-> filters, backup, cover transition). Written originally 2026-10-17 when
-> the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
+> Last updated 2026-12-04 (post-v1.9.0 fixes: novels, pengi/duckki
+> readers, Bookstore free counts, debug-build lag). Written originally
+> 2026-10-17 when the folder was renamed `C:\Code\Manga_Reader` →
+> `C:\Code\StarCodex`.
 
 ## Where things stand
 
 - **v1.0.0 → v1.9.0 are live on GitHub Releases** (release-signed
-  `StarCodex-<version>.apk`). v1.9.0 (2026-12-04) shipped the 2026-12-03
-  batch after a full test run and an emulator pass.
+  `StarCodex-<version>.apk`). **Unreleased since v1.9.0 (2026-12-04):**
+  the post-release fix batch — novels always open the text reader
+  (per-series image modes no longer brick a text chapter; a text-less
+  chapter with page images hands to the image reader), pengi/duckki
+  readers parse the WebView's RENDERED DOM (their raw HTML is an empty
+  Nuxt shell), Bookstore cards show the per-source FREE chapter count,
+  and the per-request debug network logging (the 1.9.0 debug-build lag)
+  is gone. 555 tests, analyze clean. Cut v1.9.1 when the user says so.
 - **2026-12-03 batch (released as v1.9.0, db v16, 551 tests, analyze
   clean).**
   User asked for: two new drawer tabs, a filter rework, a text backup

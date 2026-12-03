@@ -2349,3 +2349,65 @@ whole batch; each unit lands as its own checklist commit):
   neighbour key, and the main-tab control case), v15/v16 migrations,
   scope/tab mapping, tag-cloud filter sheet, Hero pairing, backup
   codec/repo/widget.
+
+## 2026-12-04 — post-v1.9.0 bug reports (device pass)
+
+- **Novels never open an image reader.** `resolveReaderMode` returns
+  `ReaderMode.novel` whenever the series type is `novel`, before any
+  per-series/global override: a "paged"/"webtoon" choice on a text
+  chapter called `pages()`, which has no images and threw "bad names" —
+  the black screen / permanent error the user reported (series 2101 had
+  `reader_mode_2101 = 'paged'`). The novel drawer now offers only
+  auto/novel and shows the EFFECTIVE mode for a stale image override.
+  Content can still disagree with the type: duckki renders some novels
+  as page IMAGES — the novel reader therefore falls back to the image
+  reader (primes the page cache first) when `novelText` yields nothing
+  but the chapter has pages.
+- **Novel black-strip layout bug (same report, second cause).** With the
+  text loaded, the novel reader's `Stack` had exactly one NON-positioned
+  child — the top bar — so the Stack sized itself to the bar (~100 px)
+  and `Positioned.fill` clipped the whole chapter to a black strip under
+  it (only the first line showed; the loading/error `Center` is
+  non-positioned and expands, which is why the error state looked
+  normal). The top bar is now inside `Positioned(top/left/right)`: with
+  every child positioned the Stack takes the body's full size. Verified
+  on-device via the VM service render tree — viewport `411.4×914.3`,
+  clip full height (was `411.4×99.8`). The chapter then opens with
+  ~2.5 blank lines between the bar and the first word (the bar is an
+  overlay; the old 60 px padding put line 1 underneath it — user
+  follow-up), and scrolls exactly as before.
+- **pengi/duckki readers are client-rendered.** Their `/read/<uid>`
+  HTML is an empty Nuxt shell: the raw body carries no
+  `img[data-reader-page]`/`div.prose`, which is why every chapter ended
+  in "no reader content" (probed on-device 2026-12-04; the research
+  captures were Playwright `outerHTML`, i.e. hydrated DOMs). New:
+  `WebviewGate.fetchRenderedHtml` / `SafeHttp.getRenderedHtml` navigate
+  the WebView, solve the challenge, wait until a ready selector matches
+  and the node count settles, then read `document.documentElement
+  .outerHTML`. Nuxtshop `pages()`/`novelText()` fall back to it when the
+  raw parse finds nothing. Ready selectors are per-kind —
+  `img[data-reader-page], div[class*="max-w-[800px]"] img[data-lazy-src]`
+  for comics (the shell has unrelated UI lazy-images) and `div.prose`
+  for novels (an early generic match read the shell before the text
+  painted). Verified on-device: 33 pages + a real WebP per comic,
+  pengi novel text 9.8 KB.
+- **Bookstore cards show the FREE chapter amount.** Coin-shop listings
+  count locked chapters (`total_chapter` includes them); detail chapter
+  rows are free-only by construction (decision D). `BrowseCandidate`
+  carries `listingCountsPaid` (set from `bookstoreSourceIds`);
+  `SearchGroup.chapterCount` prefers `dbChapterCount` for such a card.
+  The count is PER PRIMARY SOURCE (`ChaptersDao.countsBySeries` groups
+  by series AND source) — a merged card shows the list the detail will
+  open, not the sum of sibling links. `materializeIncompleteGroups`
+  gained class 4: dated+described coin-shop cards with no stored
+  chapter rows still get a detail fetch (burst-capped like class 3),
+  so counts correct themselves after paint and persist for later feeds.
+- **Debug-build lag.** v1.9.0 added `kDebugMode` success logging for
+  EVERY network response (`safe_http direct:` / `safe_http lane:`),
+  including each image download — hundreds of logcat writes per scroll
+  in debug builds. Removed; failure diagnostics (`source test failed:`)
+  stay.
+- **Tests.** 555 total, analyze clean; added: novel resolves text reader
+  under image overrides, coin-shop card prefers the stored free count
+  (and a normal source keeps its listing hint), per-source chapter
+  counts.

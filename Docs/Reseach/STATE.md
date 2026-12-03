@@ -180,6 +180,41 @@ kairew adapter over the real `SafeHttp` + WAF ladder:
   works, but if the Bookstore first paint ever feels slow, look there
   first.
 
+### Post-v1.9.0 fixes (2026-12-04, device-verified)
+
+The user's v1.9.0 reports, reproduced on the emulator:
+
+1. **Novel black screen / stuck error.** Two causes: (a) logcat showed
+   `NEKO pages ENTER` → `pages mapped n=0` → `pages THROW bad names`
+   and the DB held `reader_mode_2101 = 'paged'` — a novel with an
+   image-mode override opened the paged reader; (b) once the text loaded,
+   the reader's Stack (top bar = its only non-positioned child) collapsed
+   to ~100 px and clipped the chapter to a black strip (VM render tree:
+   viewport 411.4×99.8). Fixed: `resolveReaderMode` forces
+   `ReaderMode.novel` for type `novel`; the novel drawer offers only
+   auto/novel and shows the effective mode; the top bar is Positioned
+   (viewport 411.4×914.3); a text-less chapter with page images hands to
+   the image reader (duckki serves some novels as image pages); the
+   chapter opens with ~2.5 blank lines between the bar and line 1.
+2. **pengi/duckki chapters always error.** Their `/read/<uid>` raw HTML
+   is an empty Nuxt shell (`readerPage=0 lazy=0 prose=0`, Nuxt payload
+   without page URLs). The research captures were Playwright
+   `outerHTML` (hydrated). Fixed with `WebviewGate.fetchRenderedHtml` /
+   `SafeHttp.getRenderedHtml` (challenge → wait for reader content to
+   settle → read the DOM). Probe results on the emulator:
+   - pengi comic: 33 pages, image 201,868 B WebP
+   - duckki comic: 33 pages, same image
+   - pengi novel: text 9,824 chars
+   - duckki text novel (Under The Oak Tree): 8,193 chars / 62 paragraphs,
+     pages 0
+   - duckki image novel: 33 page images (text null → UI falls back)
+3. **Bookstore chapter counts.** Coin-shop listings count locked
+   chapters (`total_chapter` = 53 while only 4 are free). `listingCountsPaid`
+   (from `bookstoreSourceIds`) + per-primary-source `dbChapterCount`;
+   the materialize pass class 4 fills the counts in the background.
+4. **Debug-build lag.** v1.9.0's `kDebugMode` per-response logging
+   (including every image) was removed.
+
 ## Decisions still open (ask the user once units 4–5 are reached)
 
 Resolved while building (2026-12-03): readaivel stays OUT (Turnstile

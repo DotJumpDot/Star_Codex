@@ -206,13 +206,48 @@ class NuxtshopSource implements Source {
     return parseNuxtshopEpisodes(json, baseUrl);
   }
 
+  /// Reader content markers, split per kind: a comic page only counts its
+  /// reader column's images (the Nuxt shell carries unrelated UI images
+  /// with the same lazy attribute), a novel only its prose block. Waiting
+  /// on the wrong marker would read the shell before the content paints.
+  static const _comicReady =
+      'img[data-reader-page], div[class*="max-w-[800px]"] img[data-lazy-src]';
+  static const _novelReady = 'div.prose';
+
+  /// Rendered-DOM fetch for reader pages (see [SafeHttp.getRenderedHtml]):
+  /// pengi/duckki hand a plain HTTP client an empty Nuxt shell — the page
+  /// images/text are painted client-side (probed 2026-12-04).
+  Future<String> _renderedReader(Uri uri, {required String readySelector}) async {
+    try {
+      return await http.getRenderedHtml(
+        uri,
+        referer: referer,
+        readySelector: readySelector,
+      );
+    } on NetException catch (e) {
+      throw _mapNet(uri, e);
+    }
+  }
+
   @override
   Future<ChapterPages> pages(String chapterUrl) async {
-    final body = await _getHtml(Uri.parse(chapterUrl));
+    final uri = Uri.parse(chapterUrl);
+    final body = await _getHtml(uri);
     final images = parseNuxtshopReaderImages(body);
     if (images.isNotEmpty) return ChapterPages(imageUrls: images);
     // Novel chapter: the same page renders text, no page images.
     if (parseNuxtshopNovelText(body) != null) {
+      return const ChapterPages(imageUrls: []);
+    }
+    // Client-rendered reader (the normal shape on both sites): parse the
+    // hydrated DOM instead of the shell.
+    final rendered =
+        await _renderedReader(uri, readySelector: _comicReady);
+    final renderedImages = parseNuxtshopReaderImages(rendered);
+    if (renderedImages.isNotEmpty) {
+      return ChapterPages(imageUrls: renderedImages);
+    }
+    if (parseNuxtshopNovelText(rendered) != null) {
       return const ChapterPages(imageUrls: []);
     }
     throw SourceException(
@@ -224,8 +259,12 @@ class NuxtshopSource implements Source {
 
   @override
   Future<String?> novelText(String chapterUrl) async {
-    final body = await _getHtml(Uri.parse(chapterUrl));
-    return parseNuxtshopNovelText(body);
+    final uri = Uri.parse(chapterUrl);
+    final body = await _getHtml(uri);
+    final text = parseNuxtshopNovelText(body);
+    if (text != null) return text;
+    return parseNuxtshopNovelText(
+        await _renderedReader(uri, readySelector: _novelReady));
   }
 
   /// No homepage recent-grid: the JSON API's `update_date` stamps already

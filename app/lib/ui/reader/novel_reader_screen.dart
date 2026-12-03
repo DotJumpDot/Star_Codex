@@ -19,6 +19,7 @@ import 'pull_next.dart';
 import 'reader_actions.dart';
 import 'reader_drawer.dart';
 import 'reader_router.dart';
+import 'reader_screen.dart';
 import 'reader_settings_body.dart';
 
 /// Novel reader (doc 11 B): scrollable Thai text (selected UI font),
@@ -149,8 +150,35 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
         isAlive: () => mounted,
       );
     } catch (e) {
+      // A "novel"-typed series can still serve IMAGE chapters (duckki
+      // renders some novels as page images — probed 2026-12-04). Never
+      // strand such a chapter on the error screen: when the chapter has
+      // pages, hand over to the image reader (which primes the page
+      // cache during this call).
+      if (await _openAsImages()) return;
       if (!mounted) return;
       setState(() => _error = e);
+    }
+  }
+
+  /// Content fallback for a text-less chapter: if the same chapter
+  /// resolves page images, replace this route with the image reader.
+  Future<bool> _openAsImages() async {
+    try {
+      final loaded = await _repo.loadChapter(widget.chapter);
+      if (!mounted || loaded.pages.isEmpty) return false;
+      await replaceReaderRoute(
+        context,
+        (_) => ReaderScreen(
+          chapter: widget.chapter,
+          chromeVisible: _chromeVisible,
+          // Unknown shape: let the aspect watcher choose paged vs strip.
+          autoDetectPaged: true,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -395,7 +423,21 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
                     },
                     child: SingleChildScrollView(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(20, 60, 20, 40),
+                      // Leave ~2.5 blank lines between the floating top
+                      // bar and the first word: the bar is an overlay
+                      // (SafeArea + one row ≈ 76), so the old fixed 60
+                      // put the first line underneath it and the chapter
+                      // looked collapsed at the top (user request
+                      // 2026-12-04). The rest of the page scrolls as
+                      // before — this is just empty space above line 1.
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        MediaQuery.of(context).padding.top +
+                            76 +
+                            _fontSize * _lineHeight * 2.5,
+                        20,
+                        40,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -444,21 +486,34 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
               child: const SizedBox.expand(),
             ),
           ),
-          _NovelTopBar(
-            visible: _chromeVisible,
-            fg: colors.fg,
-            title: _seriesTitle ?? widget.chapter.title ?? '',
-            subtitle: tFmt(context, 'detail.chapter_number', {
-              'n': formatChapterNumber(widget.chapter.number),
-            }),
-            onBack: () => Navigator.of(context).pop(),
-            onTitle: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => DetailScreen(seriesId: widget.chapter.seriesId),
+          // POSITIONED on purpose: with every Stack child positioned the
+          // Stack takes the body's full size. The top bar used to be the
+          // only non-positioned child once the text loaded, so the Stack
+          // collapsed to the bar's height (~100 px) and the whole chapter
+          // was clipped to a black strip — the "novel shows a black
+          // screen" report (2026-12-04). The loading/error Center is
+          // non-positioned and expands, which is why the error state
+          // looked fine.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: _NovelTopBar(
+              visible: _chromeVisible,
+              fg: colors.fg,
+              title: _seriesTitle ?? widget.chapter.title ?? '',
+              subtitle: tFmt(context, 'detail.chapter_number', {
+                'n': formatChapterNumber(widget.chapter.number),
+              }),
+              onBack: () => Navigator.of(context).pop(),
+              onTitle: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => DetailScreen(seriesId: widget.chapter.seriesId),
+                ),
               ),
+              onChapters: () => _openChapterPicker(),
+              onMenu: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
-            onChapters: () => _openChapterPicker(),
-            onMenu: () => _scaffoldKey.currentState?.openEndDrawer(),
           ),
           if (_pull.dragging)
             Positioned(
@@ -512,7 +567,14 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
         keepAwake: settings.getBool('reader_keep_awake', true),
         autoNext: settings.getBool('reader_auto_next', true),
         rtl: settings.getBool('reader_rtl', false),
-        mode: settings.get('reader_mode_$seriesId', 'auto'),
+        // A stale image-mode override (pre-fix installs stored 'paged' /
+        // 'webtoon') is ignored by resolveReaderMode; show the EFFECTIVE
+        // mode so the radio does not sit on an option this drawer no
+        // longer lists.
+        mode: switch (settings.get('reader_mode_$seriesId', 'auto')) {
+          'webtoon' || 'paged' => 'novel',
+          final m => m,
+        },
         onMode: (m) {
           controller.set('reader_mode_$seriesId', m);
           unawaited(_applyModeChange(chosen: m));

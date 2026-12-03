@@ -25,6 +25,7 @@ BrowseCandidate cand(
   int? updated,
   bool adult = false,
   bool ai = false,
+  bool countsPaid = false,
 }) => BrowseCandidate(
   sourceId: source,
   referer: 'https://r/',
@@ -36,6 +37,7 @@ BrowseCandidate cand(
   lastUpdatedMs: updated,
   isAdult: adult,
   isAi: ai,
+  listingCountsPaid: countsPaid,
 );
 
 void main() {
@@ -106,6 +108,85 @@ void main() {
       ]);
       h.dbLastUpdatedMs = 1729000000000; // DB fresher
       expect(h.lastUpdatedMs, 1729000000000);
+    });
+
+    test('coin-shop card shows the FREE count once stored (2026-12-03)', () {
+      // pengi's listing said 16 total chapters; only 4 were free. The
+      // card must show the free amount, not the site's paid-inclusive
+      // total (user report).
+      final g = mergeIntoGroups(const [], [
+        cand('pengi', 'Coin Shop Title', hint: 16, countsPaid: true),
+      ]).single;
+      expect(g.chapterCount, 16, reason: 'detail not fetched yet');
+      g.dbChapterCount = 4; // chapters table holds free rows only
+      expect(g.chapterCount, 4);
+    });
+
+    test('a normal source keeps its listing count over a cached DB count',
+        () {
+      // An older detail fetch may have fewer chapters than the site now
+      // lists; non-coin sources must keep the fresh listing hint.
+      final g = mergeIntoGroups(const [], [
+        cand('madoo-manga', 'Nano Machine', hint: 920),
+      ]).single;
+      g.dbChapterCount = 900;
+      expect(g.chapterCount, 920);
+    });
+  });
+
+  group('ChaptersDao.countsBySeries (coin-shop card counts)', () {
+    late Database db;
+    late ChaptersDao chapters;
+
+    setUp(() async {
+      db = await openTestDb();
+      chapters = ChaptersDao(db);
+    });
+
+    tearDown(() => db.close());
+
+    test('counts rows per series in one query', () async {
+      final seriesDao = SeriesDao(db);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final ids = <int>[];
+      for (var i = 0; i < 2; i++) {
+        ids.add(await seriesDao.insert(Series(
+          title: 'Series $i',
+          titleNorm: 'series $i',
+          type: 'manhwa',
+          origin: 'th',
+          status: 'ongoing',
+          createdAt: now,
+          updatedAt: now,
+        )));
+      }
+      for (var n = 1; n <= 3; n++) {
+        await chapters.upsert(Chapter(
+          seriesId: ids[0],
+          sourceId: 'pengi',
+          number: n.toDouble(),
+          title: 'ตอนที่ $n',
+          url: 'https://pengi.co/read/a/$n',
+          fetchedAt: 0,
+        ));
+      }
+      for (var n = 1; n <= 2; n++) {
+        await chapters.upsert(Chapter(
+          seriesId: ids[1],
+          sourceId: 'pengi',
+          number: n.toDouble(),
+          title: 'ตอนที่ $n',
+          url: 'https://pengi.co/read/b/$n',
+          fetchedAt: 0,
+        ));
+      }
+      final counts = await chapters.countsBySeries({ids[0], ids[1], 999});
+      expect(counts[ids[0]]?['pengi'], 3);
+      expect(counts[ids[1]]?['pengi'], 2);
+      expect(counts.containsKey(999), isFalse);
+      expect(await chapters.countForSeriesSource(ids[0], 'pengi'), 3);
+      expect(await chapters.countForSeriesSource(ids[0], 'kairew'), 0);
+      expect(await chapters.countForSeriesSource(999, 'pengi'), 0);
     });
   });
 

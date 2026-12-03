@@ -19,6 +19,7 @@ class BrowseCandidate {
     this.lastUpdatedMs,
     this.isAdult = false,
     this.isAi = false,
+    this.listingCountsPaid = false,
   });
 
   final String sourceId;
@@ -35,6 +36,10 @@ class BrowseCandidate {
 
   /// The listing came from the site's AI section (`SourceSeries.isAi`).
   final bool isAi;
+
+  /// The site's listing count includes coin-locked chapters this app never
+  /// lists (see `Source.listingChapterCountsPaid`).
+  final bool listingCountsPaid;
 
   /// Prepared lazily through the title cache — see [_candidateCache].
   TitleCandidate get candidate => _candidateCache(title);
@@ -102,6 +107,12 @@ class SearchGroup {
   /// cover → detail flight only when this is known (`CoverHero`).
   int? dbSeriesId;
 
+  /// Free chapter rows stored for the materialized series (detail fetch).
+  /// Coin-shop listings count LOCKED chapters too, so the card prefers
+  /// this count once known (user report 2026-12-03: pengi cards read
+  /// "16 ตอน" while the readable list had 4).
+  int? dbChapterCount;
+
   /// Cover from the materialized series' links (BrowseRepo.enrichGroups).
   /// Listing tiles can point at dead/AVIF files while a sibling site's
   /// cover works — after cross-probe links one, the card renders it from
@@ -115,7 +126,14 @@ class SearchGroup {
         .map((m) => m.chapterCountHint)
         .whereType<int>()
         .toList(growable: false);
-    return hints.isEmpty ? null : hints.reduce(_max);
+    final hint = hints.isEmpty ? null : hints.reduce(_max);
+    // A coin-shop listing's count covers locked chapters we never show;
+    // the stored chapter rows are free-only by construction (decision D),
+    // so they win once a detail fetch has saved them.
+    if (dbChapterCount != null && primary.listingCountsPaid) {
+      return dbChapterCount;
+    }
+    return hint;
   }
 
   /// Card update stamp: the FRESHEST of the DB-enriched value and the

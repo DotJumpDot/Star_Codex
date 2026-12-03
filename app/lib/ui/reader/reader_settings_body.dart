@@ -107,7 +107,12 @@ class _ReaderSettingsBodyState extends State<ReaderSettingsBody> {
             },
             child: Column(
               children: [
-                for (final m in const ['auto', 'webtoon', 'paged', 'novel'])
+                // A novel only has a text reader: offering the image modes
+                // here used to brick the chapter (webtoon/paged load page
+                // images a novel does not have — user report 2026-12-03).
+                for (final m in widget.novel
+                    ? const ['auto', 'novel']
+                    : const ['auto', 'webtoon', 'paged', 'novel'])
                   RadioListTile<String>(
                     dense: true,
                     title: Text(t(context, 'reader.mode.$m')),

@@ -61,6 +61,16 @@ void main() {
       expect(resolveReaderMode('manga', 'webtoon'), ReaderMode.webtoon);
       expect(resolveReaderMode('manhwa', 'auto'), ReaderMode.webtoon);
     });
+
+    test('a novel never opens an image reader (2026-12-03 report)', () {
+      // A text-only chapter has no page images: "paged"/"webtoon" (per
+      // series or the global default) used to load pages() → "bad names"
+      // → a black error screen the user could not read past.
+      expect(resolveReaderMode('novel', 'paged'), ReaderMode.novel);
+      expect(resolveReaderMode('novel', 'webtoon'), ReaderMode.novel);
+      expect(resolveReaderMode('novel', 'novel'), ReaderMode.novel);
+      expect(resolveReaderMode('novel', 'auto'), ReaderMode.novel);
+    });
   });
 
   group('ReaderRepo.loadNovelText (doc 06 §3 + doc 11 B)', () {
