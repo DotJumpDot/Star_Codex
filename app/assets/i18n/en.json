@@ -147,6 +147,7 @@
   "reader.novel.font_family": "Font",
   "reader.novel.text_color": "Text color",
   "reader.novel.bg_color": "Background color",
+  "reader.novel.custom_color": "Custom color",
   "reader.novel.line_height": "Line height",
   "reader.novel.theme": "Theme",
   "reader.novel.bg_opacity": "Background opacity",

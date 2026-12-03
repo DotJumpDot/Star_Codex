@@ -2,6 +2,12 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Feature: RGB custom color in the novel appearance panel.
+  Each color row (text / background) now ends with a rainbow swatch that
+  opens a live **R/G/B picker** — three channel sliders, a preview and
+  the hex value — so any color is selectable, not just the presets. No
+  new dependency (plain Material widgets). 555 tests green, analyze
+  clean.
 - 2026-12-04 — Feature: novel-reader appearance panel. The right-hand
   drawer (novel chapters only) now carries: a **font picker**
   (`novel_font`), **text color** and **background color** swatches

@@ -472,10 +472,124 @@ class _NovelColorRow extends StatelessWidget {
                         : null,
                   ),
                 ),
+              // RGB picker (user request 2026-12-04): pick any color of
+              // your own, at the rightmost end of the row.
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _pickColor(context),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const SweepGradient(
+                      colors: [
+                        Color(0xFFFF3B30),
+                        Color(0xFFFFCC00),
+                        Color(0xFF34C759),
+                        Color(0xFF32ADE6),
+                        Color(0xFF5856D6),
+                        Color(0xFFAF52DE),
+                        Color(0xFFFF3B30),
+                      ],
+                    ),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: const Icon(
+                    Icons.colorize,
+                    size: 15,
+                    color: Colors.white,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                  ),
+                ),
+              ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  /// RGB picker for a color row: three channel sliders, a live preview
+  /// and the hex value. No extra dependency — plain Material widgets.
+  Future<void> _pickColor(BuildContext context) async {
+    final argb = selected.toARGB32();
+    var red = (argb >> 16) & 0xFF;
+    var green = (argb >> 8) & 0xFF;
+    var blue = argb & 0xFF;
+    final picked = await showDialog<Color>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final color = Color.fromARGB(255, red, green, blue);
+          final hex = color
+              .toARGB32()
+              .toRadixString(16)
+              .padLeft(8, '0')
+              .substring(2)
+              .toUpperCase();
+          Widget channel(String name, int value, ValueChanged<int> onSet) {
+            return Row(
+              children: [
+                SizedBox(width: 18, child: Text(name)),
+                Expanded(
+                  child: Slider(
+                    min: 0,
+                    max: 255,
+                    divisions: 255,
+                    value: value.toDouble(),
+                    onChanged: (v) => setDialogState(() => onSet(v.round())),
+                  ),
+                ),
+                SizedBox(
+                  width: 36,
+                  child: Text('$value', textAlign: TextAlign.end),
+                ),
+              ],
+            );
+          }
+
+          return AlertDialog(
+            title: Text(t(dialogContext, 'reader.novel.custom_color')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color,
+                    border: Border.all(
+                      color: Theme.of(dialogContext).colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                channel('R', red, (v) => red = v),
+                channel('G', green, (v) => green = v),
+                channel('B', blue, (v) => blue = v),
+                const SizedBox(height: 4),
+                Text(
+                  '#$hex',
+                  style: Theme.of(dialogContext).textTheme.labelLarge,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(t(dialogContext, 'common.cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, color),
+                child: Text(t(dialogContext, 'common.ok')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked != null) onPick(picked);
   }
 }
