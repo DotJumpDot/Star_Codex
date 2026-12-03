@@ -159,6 +159,27 @@ CDN image rendered (the `Referer` rule works on device). One title
 carried WEBTOON's own 18+ notice as the chapter's first page while its
 listing card is not flagged — the app cannot know it earlier.
 
+### Bookstore tab on the device (logcat-only pass, no screenshots)
+
+Opened the tab and read requests/statuses from the debug log (the
+standing rule: never screenshot this tab). The feed loaded cards from
+all six sites, merged groups showed two badges (e.g. Kairew + Duckki)
+and the type chips read "มังฮวา 18+" on adult titles.
+
+A temporary device entrypoint (built, run, then deleted) drove the
+kairew adapter over the real `SafeHttp` + WAF ladder:
+
+- feed 28 rows; a series with 4 free chapters; `pages()` → **42 image
+  URLs**; the cookie jar held `XSRF-TOKEN` + `kairew_session` +
+  `mr_tok`; three episode images fetched from `image5.kairew.com` →
+  415 KB / 427 KB / 241 KB, all `RIFF…WEBP`. **kairew reading works.**
+- pengi with `audience:"general"` → 15 rows; the two `*_original`
+  catalogs answer `data:[]` in the update sort (legitimately empty —
+  pengi still contributes its `comic`/`novel` rows; not a bug).
+- readrealm issues ~20 API calls for one feed page (4 planned) — it
+  works, but if the Bookstore first paint ever feels slow, look there
+  first.
+
 ## Decisions still open (ask the user once units 4–5 are reached)
 
 Resolved while building (2026-12-03): readaivel stays OUT (Turnstile
