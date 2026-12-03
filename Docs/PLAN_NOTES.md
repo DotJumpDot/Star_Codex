@@ -2414,7 +2414,19 @@ whole batch; each unit lands as its own checklist commit):
   readers and the app theme never read them. Color defaults come from
   the legacy `novel_theme` presets (light/sepia/dark) — the preset
   control was replaced by the explicit swatches.
-- **Tests.** 555 total, analyze clean; added: novel resolves text reader
+- **Filter sheet layout, final (2026-12-04).** The 2026-12-03 split
+  layout (fixed tag pane on the bottom half) is SUPERSEDED: the sheet is
+  one content-sized scroll, and the tag section is a collapsed header
+  ("แท็ก (n)") at the end that expands into the search field + a
+  bounded 220 px `TagCloud` (`TagCloud.padding` lets the sheet pass zero
+  side padding because its own scroll supplies it). The lazy cloud is
+  unchanged. BrowseFilters gained `onlyAdult` / `onlyAi` — the opposites
+  of `hideAdult` / `hideAi`; unknown cards never match an only-filter,
+  and the UI keeps each hide/only pair exclusive.
+- **Novel custom-color dialog (2026-12-04).** An HSV picker: 2D
+  saturation/value square, hue strip, hex field, OK/Cancel — replaces
+  the first-pass RGB sliders (user feedback: the square is easier).
+- **Tests.** 556 total, analyze clean; added: novel resolves text reader
   under image overrides, coin-shop card prefers the stored free count
   (and a normal source keeps its listing hint), per-source chapter
   counts.

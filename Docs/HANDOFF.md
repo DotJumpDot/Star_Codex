@@ -15,7 +15,10 @@
   readers parse the WebView's RENDERED DOM (their raw HTML is an empty
   Nuxt shell), Bookstore cards show the per-source FREE chapter count,
   and the per-request debug network logging (the 1.9.0 debug-build lag)
-  is gone. 555 tests, analyze clean. Cut v1.9.1 when the user says so.
+  is gone. Follow-ups: novel color/font panel (HSV custom picker),
+  filter sheet back to one scroll with a collapsible tag section and
+  show-only-18+/AI filters. 556 tests, analyze clean. Cut v1.9.1 when
+  the user says so.
 - **2026-12-03 batch (released as v1.9.0, db v16, 551 tests, analyze
   clean).**
   User asked for: two new drawer tabs, a filter rework, a text backup

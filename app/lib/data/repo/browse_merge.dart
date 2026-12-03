@@ -353,6 +353,8 @@ class BrowseFilters {
     this.status,
     this.hideAdult = false,
     this.hideAi = false,
+    this.onlyAdult = false,
+    this.onlyAi = false,
     this.minChapters = 0,
     this.hideOneshot = false,
     this.tags = const {},
@@ -372,6 +374,14 @@ class BrowseFilters {
   /// Drop cards known to be AI ([SearchGroup.isAi]). Default OFF — they
   /// show "… AI" on the type chip.
   final bool hideAi;
+
+  /// Keep ONLY cards known to be 18+ (user request 2026-12-04 — the
+  /// opposite of [hideAdult]; the UI keeps the pair exclusive). Unknown
+  /// cards are dropped: the filter is honest, never guessed.
+  final bool onlyAdult;
+
+  /// Keep ONLY cards known to be AI (opposite of [hideAi]).
+  final bool onlyAi;
   final int minChapters; // 0 = off
   final bool hideOneshot;
   final Set<String> tags;
@@ -382,6 +392,8 @@ class BrowseFilters {
       status == null &&
       !hideAdult &&
       !hideAi &&
+      !onlyAdult &&
+      !onlyAi &&
       minChapters == 0 &&
       !hideOneshot &&
       tags.isEmpty &&
@@ -394,6 +406,8 @@ class BrowseFilters {
     bool clearStatus = false,
     bool? hideAdult,
     bool? hideAi,
+    bool? onlyAdult,
+    bool? onlyAi,
     int? minChapters,
     bool? hideOneshot,
     Set<String>? tags,
@@ -403,6 +417,8 @@ class BrowseFilters {
     status: clearStatus ? null : (status ?? this.status),
     hideAdult: hideAdult ?? this.hideAdult,
     hideAi: hideAi ?? this.hideAi,
+    onlyAdult: onlyAdult ?? this.onlyAdult,
+    onlyAi: onlyAi ?? this.onlyAi,
     minChapters: minChapters ?? this.minChapters,
     hideOneshot: hideOneshot ?? this.hideOneshot,
     tags: tags ?? this.tags,
@@ -427,6 +443,10 @@ List<SearchGroup> filterGroups(List<SearchGroup> groups, BrowseFilters f) {
         if (byType && !f.types.contains(type)) return false;
         if (f.hideAdult && g.isAdult) return false;
         if (f.hideAi && g.isAi) return false;
+        // Only-filters (user request 2026-12-04): keep known matches,
+        // drop unknown — never guess from titles.
+        if (f.onlyAdult && !g.isAdult) return false;
+        if (f.onlyAi && !g.isAi) return false;
         if (f.status != null && g.dbStatus != f.status) return false;
         if (f.tags.isNotEmpty && !f.tags.any((tag) => g.dbTags.contains(tag))) {
           return false;

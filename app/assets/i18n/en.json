@@ -45,6 +45,8 @@
   "browse.filter.hide_oneshot": "Hide oneshots",
   "browse.filter.hide_adult": "Hide 18+ titles",
   "browse.filter.hide_ai": "Hide AI titles",
+  "browse.filter.only_adult": "Show 18+ only",
+  "browse.filter.only_ai": "Show AI only",
   "browse.filter.tags": "Tags",
   "browse.filter.tags_search": "Search tags…",
   "browse.filter.tags_none": "No tag matches your search",

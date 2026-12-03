@@ -45,6 +45,8 @@
   "browse.filter.hide_oneshot": "ซ่อนเรื่องสั้น/oneshot",
   "browse.filter.hide_adult": "ซ่อนเรื่อง 18+",
   "browse.filter.hide_ai": "ซ่อนเรื่อง AI",
+  "browse.filter.only_adult": "แสดงเฉพาะเรื่อง 18+",
+  "browse.filter.only_ai": "แสดงเฉพาะเรื่อง AI",
   "browse.filter.tags": "แท็ก",
   "browse.filter.tags_search": "ค้นหาแท็ก…",
   "browse.filter.tags_none": "ไม่มีแท็กที่ตรงกับคำค้น",

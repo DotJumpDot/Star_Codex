@@ -171,7 +171,7 @@ See [what changed in v1.9.0](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **555 tests**, `flutter analyze` clean
+- **556 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 

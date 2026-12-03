@@ -304,6 +304,32 @@ void main() {
       );
     });
 
+    test('only 18+ / only AI keep known matches and drop unknown', () {
+      // User request 2026-12-04: the opposite of the hide checkboxes.
+      final mixed = mergeIntoGroups(const [], [
+        cand('a', 'Adult Title', adult: true),
+        cand('a', 'AI Title', ai: true),
+        cand('a', 'Plain Title'),
+      ]);
+      expect(
+        filterGroups(mixed, const BrowseFilters(onlyAdult: true))
+            .map((g) => g.displayTitle),
+        ['Adult Title'],
+      );
+      expect(
+        filterGroups(mixed, const BrowseFilters(onlyAi: true))
+            .map((g) => g.displayTitle),
+        ['AI Title'],
+      );
+      // Unknown is not a match — the filter never guesses.
+      expect(filterGroups(mixed, const BrowseFilters(onlyAdult: true)),
+          hasLength(1));
+      expect(
+        filterGroups(mixed, const BrowseFilters()).map((g) => g.displayTitle),
+        ['Adult Title', 'AI Title', 'Plain Title'],
+      );
+    });
+
     test('adult tag markers are narrow — ordinary tags never match', () {
       for (final tag in [
         '18+',

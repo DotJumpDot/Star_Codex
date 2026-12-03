@@ -217,6 +217,12 @@ The user's v1.9.0 reports, reproduced on the emulator:
 4. **Debug-build lag.** v1.9.0's `kDebugMode` per-response logging
    (including every image) was removed.
 
+Follow-ups landed the same day: the filter sheet is one scroll again
+with a collapsed "แท็ก (n)" section (search + lazy cloud on tap) plus
+"show only 18+" / "show only AI" filters (exclusive with the hide
+pairs); the novel custom-color dialog is an HSV square + hue strip +
+hex field.
+
 ## Decisions still open (ask the user once units 4–5 are reached)
 
 Resolved while building (2026-12-03): readaivel stays OUT (Turnstile

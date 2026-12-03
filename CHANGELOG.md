@@ -2,6 +2,15 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Feature: filter sheet + color picker refinements. The
+  Browse filter sheet is ONE scroll again with the tag section at the
+  end: a compact "แท็ก (n)" header (collapsed by default) expands into
+  the tag search + lazily built cloud, instead of a fixed pane eating
+  half the sheet. Added the opposite filters — "show only 18+" and
+  "show only AI" — kept mutually exclusive with their hide
+  counterparts. The novel custom-color dialog is now an HSV picker (2D
+  saturation/value square, hue strip, hex field) instead of RGB
+  sliders. 556 tests green, analyze clean.
 - 2026-12-04 — Feature: RGB custom color in the novel appearance panel.
   Each color row (text / background) now ends with a rainbow swatch that
   opens a live **R/G/B picker** — three channel sliders, a preview and

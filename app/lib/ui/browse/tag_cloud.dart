@@ -20,6 +20,7 @@ class TagCloud extends StatefulWidget {
     required this.names,
     required this.selected,
     required this.onToggle,
+    this.padding = const EdgeInsets.fromLTRB(filterSheetPadding, 10, 0, 16),
   });
 
   /// Names in display order (the sheet pins selected tags first). Only
@@ -27,6 +28,11 @@ class TagCloud extends StatefulWidget {
   final List<String> names;
   final Set<String> selected;
   final void Function(String name, bool on) onToggle;
+
+  /// Inner list padding. The filter sheet's inline tag section passes
+  /// zero horizontal padding because the surrounding scroll already
+  /// supplies it.
+  final EdgeInsets padding;
 
   @override
   State<TagCloud> createState() => _TagCloudState();
@@ -88,12 +94,10 @@ class _TagCloudState extends State<TagCloud> {
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth - filterSheetPadding;
+        final width = constraints.maxWidth - widget.padding.horizontal;
         final rows = _pack(widget.names, width, style, scaler);
         return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(
-            filterSheetPadding, 10, 0, 16,
-          ),
+          padding: widget.padding,
           itemCount: rows.length,
           itemBuilder: (context, i) => Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),

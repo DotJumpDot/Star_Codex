@@ -510,86 +510,244 @@ class _NovelColorRow extends StatelessWidget {
     );
   }
 
-  /// RGB picker for a color row: three channel sliders, a live preview
-  /// and the hex value. No extra dependency — plain Material widgets.
+  /// HSV picker for a color row (user request 2026-12-04 — the 2D
+  /// saturation/value square + hue strip is easier than RGB sliders).
+  /// No extra dependency.
   Future<void> _pickColor(BuildContext context) async {
-    final argb = selected.toARGB32();
-    var red = (argb >> 16) & 0xFF;
-    var green = (argb >> 8) & 0xFF;
-    var blue = argb & 0xFF;
     final picked = await showDialog<Color>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          final color = Color.fromARGB(255, red, green, blue);
-          final hex = color
-              .toARGB32()
-              .toRadixString(16)
-              .padLeft(8, '0')
-              .substring(2)
-              .toUpperCase();
-          Widget channel(String name, int value, ValueChanged<int> onSet) {
-            return Row(
-              children: [
-                SizedBox(width: 18, child: Text(name)),
-                Expanded(
-                  child: Slider(
-                    min: 0,
-                    max: 255,
-                    divisions: 255,
-                    value: value.toDouble(),
-                    onChanged: (v) => setDialogState(() => onSet(v.round())),
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text('$value', textAlign: TextAlign.end),
-                ),
-              ],
-            );
-          }
-
-          return AlertDialog(
-            title: Text(t(dialogContext, 'reader.novel.custom_color')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color,
-                    border: Border.all(
-                      color: Theme.of(dialogContext).colorScheme.outlineVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                channel('R', red, (v) => red = v),
-                channel('G', green, (v) => green = v),
-                channel('B', blue, (v) => blue = v),
-                const SizedBox(height: 4),
-                Text(
-                  '#$hex',
-                  style: Theme.of(dialogContext).textTheme.labelLarge,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(t(dialogContext, 'common.cancel')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, color),
-                child: Text(t(dialogContext, 'common.ok')),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => _HsvColorDialog(initial: selected),
     );
     if (picked != null) onPick(picked);
   }
 }
+
+/// HSV color dialog: drag the square for saturation/value, the strip for
+/// hue, or type a hex value. OK returns the picked color.
+class _HsvColorDialog extends StatefulWidget {
+  const _HsvColorDialog({required this.initial});
+
+  final Color initial;
+
+  @override
+  State<_HsvColorDialog> createState() => _HsvColorDialogState();
+}
+
+class _HsvColorDialogState extends State<_HsvColorDialog> {
+  late HSVColor _hsv = HSVColor.fromColor(widget.initial);
+  late final TextEditingController _hex =
+      TextEditingController(text: _hexOf(widget.initial));
+
+  static String _hexOf(Color c) =>
+      '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+  Color get _color => _hsv.toColor();
+
+  void _apply(HSVColor v) {
+    setState(() => _hsv = v);
+    _hex.text = _hexOf(v.toColor());
+  }
+
+  void _typeHex(String raw) {
+    final s = raw.replaceAll('#', '').trim();
+    if (s.length != 6) return;
+    final v = int.tryParse(s, radix: 16);
+    if (v == null) return;
+    setState(() => _hsv = HSVColor.fromColor(Color(0xFF000000 | v)));
+  }
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(t(context, 'reader.novel.custom_color')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _svSquare(scheme),
+          const SizedBox(height: 12),
+          _hueStrip(),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _color,
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _hex,
+                  decoration: const InputDecoration(
+                    labelText: 'HEX',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: _typeHex,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t(context, 'common.cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _color),
+          child: Text(t(context, 'common.ok')),
+        ),
+      ],
+    );
+  }
+
+  /// 2D saturation (x) / value (y) square: white → hue horizontally, then
+  /// transparent → black downwards — the standard HSV field.
+  Widget _svSquare(ColorScheme scheme) {
+    const height = 200.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        void handle(Offset p) {
+          final s = (p.dx / width).clamp(0.0, 1.0);
+          final v = 1 - (p.dy / height).clamp(0.0, 1.0);
+          _apply(_hsv.withSaturation(s).withValue(v));
+        }
+
+        return GestureDetector(
+          onPanDown: (d) => handle(d.localPosition),
+          onPanUpdate: (d) => handle(d.localPosition),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: HSVColor.fromAHSV(1, _hsv.hue, 1, 1).toColor(),
+                    ),
+                  ),
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.white, Colors.transparent],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Colors.black],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: _hsv.saturation * width - 10,
+                    top: (1 - _hsv.value) * height - 10,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black45, blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Full-spectrum hue strip with a draggable thumb.
+  Widget _hueStrip() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        void handle(Offset p) {
+          final hue = (p.dx / width).clamp(0.0, 1.0) * 360;
+          _apply(_hsv.withHue(hue >= 360 ? 359.999 : hue));
+        }
+
+        return GestureDetector(
+          onPanDown: (d) => handle(d.localPosition),
+          onPanUpdate: (d) => handle(d.localPosition),
+          child: SizedBox(
+            width: width,
+            height: 26,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFFF0000),
+                          Color(0xFFFFFF00),
+                          Color(0xFF00FF00),
+                          Color(0xFF00FFFF),
+                          Color(0xFF0000FF),
+                          Color(0xFFFF00FF),
+                          Color(0xFFFF0000),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: (_hsv.hue / 360).clamp(0.0, 1.0) * width - 11,
+                  top: 2,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _color,
+                        border: Border.all(color: Colors.white, width: 2),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black45, blurRadius: 3),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+

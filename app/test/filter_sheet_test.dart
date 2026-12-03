@@ -19,11 +19,12 @@ import 'package:star_codex/ui/browse/tag_cloud.dart';
 
 import 'helpers.dart';
 
-/// Browse filter sheet (user reports 2026-12-03): with many stored tags the
-/// sheet splits into a scrolling header and a fixed tag pane whose cloud
-/// is built lazily; Type is multi-select; "hide 18+" / "hide AI" are
-/// checkboxes that default off; the tag search narrows the cloud. One
-/// widget test per file (shared font/asset caches hang a second one).
+/// Browse filter sheet (user reports 2026-12-03 / 2026-12-04): one
+/// scrolling layout with a COLLAPSED tag section at the end (expands into
+/// a search field + a lazily built cloud); Type is multi-select; "hide
+/// 18+/AI" and "show only 18+/AI" are checkboxes that default off; the
+/// tag search narrows the cloud. One widget test per file (shared
+/// font/asset caches hang a second one).
 Future<void> main() async {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -60,7 +61,7 @@ Future<void> main() async {
   );
 
   testWidgets(
-      'filter sheet: lazy tag cloud, multi-select Type, hide 18+/AI, search',
+      'filter sheet: collapsed tag section, multi-select Type, hide/only 18+/AI, search',
       (tester) async {
     // Phone-like logical size: the sheet caps itself at 70 % of it.
     tester.view.physicalSize = const Size(1080, 2340);
@@ -99,19 +100,7 @@ Future<void> main() async {
         () => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
 
-    // Two panes: the header scrolls on top (its Scrollable is the first
-    // one in the tree), the tag search + cloud are fixed below it.
     final scrollable = find.byType(Scrollable).first;
-    expect(find.byType(TextField), findsOneWidget, reason: 'tag search field');
-    expect(find.byType(FilterChip), findsNWidgets(4), reason: 'the four Type chips');
-
-    // LAZY: 120 tags are stored, only the rows inside the cloud pane (+
-    // cache extent) are built — before 2026-12-03 all 120 FilterChips were
-    // constructed at once, which is what felt laggy.
-    final built = find.byType(TagChip).evaluate().length;
-    expect(built, greaterThan(0));
-    expect(built, lessThan(120), reason: 'the tag cloud must build lazily');
-    expect(tester.takeException(), isNull, reason: 'no layout overflow');
 
     // Scroll a header target into view the way a user would.
     Future<void> reveal(Finder target) async {
@@ -124,6 +113,14 @@ Future<void> main() async {
       await tester.pump();
     }
 
+    // The tag section is COLLAPSED by default (user report 2026-12-04:
+    // the fixed tag pane ate half the sheet) and sits under the other
+    // filters in the same scroll.
+    expect(find.byType(TextField), findsNothing);
+    await reveal(find.text('แท็ก'));
+
+    expect(find.byType(FilterChip), findsNWidgets(4), reason: 'the four Type chips');
+
     // Type is MULTI-select.
     await reveal(find.text('มังงะเกาหลี'));
     await tester.tap(find.text('มังงะเกาหลี'));
@@ -135,12 +132,15 @@ Future<void> main() async {
       {'manhwa', 'novel'},
     );
 
-    // "Hide 18+" / "hide AI": checkboxes above Status, default off.
+    // "Hide 18+" / "hide AI" and their opposites ("show only 18+" /
+    // "show only AI") — four checkboxes, default off, pairs exclusive.
     final filters = container.read(browseControllerProvider).filters;
     expect(filters.hideAdult, isFalse);
     expect(filters.hideAi, isFalse);
+    expect(filters.onlyAdult, isFalse);
+    expect(filters.onlyAi, isFalse);
     await reveal(find.byType(CheckboxListTile));
-    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(find.byType(CheckboxListTile), findsNWidgets(4));
     await tester.tap(find.text('ซ่อนเรื่อง 18+'));
     await tester.pump();
     expect(
@@ -150,9 +150,32 @@ Future<void> main() async {
     await tester.tap(find.text('ซ่อนเรื่อง AI'));
     await tester.pump();
     expect(container.read(browseControllerProvider).filters.hideAi, isTrue);
+    // An "only" choice clears its opposite.
+    await reveal(find.text('แสดงเฉพาะเรื่อง 18+'));
+    await tester.tap(find.text('แสดงเฉพาะเรื่อง 18+'));
+    await tester.pump();
+    var now = container.read(browseControllerProvider).filters;
+    expect(now.onlyAdult, isTrue);
+    expect(now.hideAdult, isFalse);
+    await tester.tap(find.text('แสดงเฉพาะเรื่อง AI'));
+    await tester.pump();
+    now = container.read(browseControllerProvider).filters;
+    expect(now.onlyAi, isTrue);
+    expect(now.hideAi, isFalse);
 
-    // The tag search lives outside every scroll view: focusing it never
-    // moves the results. No match → an honest "nothing matches" line.
+    // Tapping the tag header opens the search + the lazy cloud.
+    await reveal(find.text('แท็ก'));
+    await tester.tap(find.text('แท็ก'));
+    await tester.pump();
+
+    // The cloud is built lazily: 120 tags stored, only the rows inside
+    // the bounded pane (+ cache extent) are built.
+    final built = find.byType(TagChip).evaluate().length;
+    expect(built, greaterThan(0));
+    expect(built, lessThan(120), reason: 'the tag cloud must build lazily');
+    expect(tester.takeException(), isNull, reason: 'no layout overflow');
+
+    // No match → an honest "nothing matches" line.
     final field = find.byType(TextField);
     await tester.enterText(field, 'zzz');
     await tester.pump();
@@ -163,6 +186,8 @@ Future<void> main() async {
     await tester.enterText(field, 'Tag 01');
     await tester.pump();
     expect(find.byType(TagChip), findsNWidgets(10)); // Tag 010 … Tag 019
+    await tester.ensureVisible(find.text('Tag 015'));
+    await tester.pump();
     await tester.tap(find.text('Tag 015'));
     await tester.pump();
     expect(
