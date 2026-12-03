@@ -107,6 +107,23 @@ images, readtoon's 18+ catalog) are handled by
 store enrolled by the two adapters; `SafeHttp` sends it on the direct
 and cronet lanes and absorbs `Set-Cookie` on the way back.
 
+## Live verification (2026-12-03, after all units landed)
+
+`app/tool/live_probe_test.dart` (run with `flutter test
+tool/live_probe_test.dart`; not part of the suite) walks the REAL
+adapters over the REAL network: feed → detail → newest free chapter →
+pages → one page image (magic-byte check), non-adult entries only.
+Result on the dev machine (dio lane only):
+
+| Site | Result |
+|---|---|
+| webtoon | ✅ feed 133 (20 adult) · detail 45 ch · **147 pages** · image jpeg 43 KB (Referer OK) |
+| readtoon | ✅ feed 36 (16 adult) · detail 7 ch · 21 pages (AES exchange) · image webp 194 KB · **adult genre returns 36 rows** (the `rt_guest_mature=1` seed works) |
+| readrealm | ✅ feed 40 · detail 48 ch · 8 pages · jpeg 213 KB |
+| chaply | ✅ feed 20 (4 adult) · detail 2 free ch · 48 pages · jpeg 384 KB |
+| pengi / duckki | ⛔ Cloudflare 403 on `/api/frontend/project/search` from Windows — needs the Android cronet/webview ladder (expected; the worker measured the same with curl) |
+| kairew | ⛔ Cloudflare "Just a moment" on `/api/search/books/all` — and **curl gets the same challenge now** (the research worker saw 200 earlier on 2026-12-03): the site tightened its WAF against this network after the probing session. Not a dio-fingerprint issue; the Android ladder has to solve it, which is what the emulator/phone pass checks. |
+
 ## Decisions still open (ask the user once units 4–5 are reached)
 
 Resolved while building (2026-12-03): readaivel stays OUT (Turnstile
