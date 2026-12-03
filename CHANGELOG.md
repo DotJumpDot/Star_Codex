@@ -2,6 +2,28 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-04 — Release: v1.9.2 — version 1.9.2+35. Fix + performance
+  release on top of v1.9.1. FIX: Browse load-more under filters (the
+  screen drives paging with a bounded auto-fill burst — an empty filtered
+  view no longer dead-ends on "no results" and a short one no longer
+  refetches forever; a page-2 fetch is refused while page 1 still
+  streams, so slow sites keep their cards; the similar-band pass is
+  incremental, 7.4 s → 1.2 s per page at 3,000 cards; hydration covers
+  every loaded card), and the **filter judge pass**: tag / "show only
+  18+" / status filters now detail-fetch each un-rowed card (newest
+  first, one shared attempt ledger) so matches appear while scrolling —
+  "18+ novels" finally grows past the handful that had stored rows.
+  PERF: the downloads worker sleeps while the queue is empty (1 s poll →
+  30 s probe, wake on enqueue); the Library tab reads only library
+  series, both chapter scans folded into one (110 ms → 5 ms at a 62k-row
+  chapter table, flat as it grows); the novel reader caches its chapter
+  body, so scrolling no longer re-splits and re-lays-out every paragraph
+  (a font-size change re-flows once); the browse page merge runs on a
+  background isolate; browse cards cache their text measurement; and the
+  six Thai-capable picker fonts ship bundled (+1.5 MB APK — no runtime
+  font download, no font swap at startup). 570 tests green, analyze
+  clean.
+
 - 2026-12-04 — Perf: six-item performance batch (app-wide latency, not a
   feature). (1) The downloads worker no longer runs a 1 s timer forever:
   it sleeps on a 30 s probe while the queue is empty and wakes instantly

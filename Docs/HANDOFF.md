@@ -1,29 +1,30 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (post-v1.9.1 work, UNRELEASED — awaiting the
-> user's phone check: the Browse paging + filter-judge fix batch AND the
-> six-item performance batch; v1.9.1 itself is live). Written originally
-> 2026-10-17 when the folder was renamed `C:\Code\Manga_Reader` →
-> `C:\Code\StarCodex`.
+> Last updated 2026-12-04 (v1.9.2 released — Browse paging + filter judge
+> + the six-item performance batch). Written originally 2026-10-17 when
+> the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **UNRELEASED performance batch (2026-12-04, 570 tests, analyze clean;
-  commits `76d8268`, `5d035ae`, `58c6ac0`, `87abd7a`, `d5ade76`).** Six
-  user-approved latency items — the download worker sleeps while the
-  queue is empty (1 s poll → 30 s probe, wake on enqueue); Library load
-  is library-scoped (110 ms → 5 ms at a 62k-row chapter table); the novel
-  reader caches its chapter body + splits once (scrolling no longer
-  re-lays-out every paragraph); the browse page merge runs on a
-  background isolate (inline in tests, equality-tested); the six
-  Thai-capable picker fonts ship bundled (+1.5 MB APK, no runtime fetch /
-  font-swap); browse cards cache their intro-line measurement. Invariants
-  in `PLAN_NOTES.md` 2026-12-04 (3); design + numbers in
-  `Docs/PERF_PLAN.md`. Not released; not yet on the user's phone.
-- **UNRELEASED post-v1.9.1 fix batch (2026-12-04, 564 tests, analyze
-  clean).** User report: on the normal Browse feed, tags / "show only
-  18+" + novel showed 5–6 titles and scrolling never added more ("takes
-  a min but still nothing coming"), with scroll lag. Fixes (details in
+- **v1.9.2 (2026-12-04, 570 tests, analyze clean) — RELEASED.** Ships the
+  two batches below (Browse paging + filter judge, six-item perf batch).
+  Commits: `076c460` (paging/judge), `76d8268`/`5d035ae`/`58c6ac0`/
+  `87abd7a`/`d5ade76` (perf), release commit on top.
+- **Perf batch (shipped in v1.9.2; commits `76d8268`, `5d035ae`,
+  `58c6ac0`, `87abd7a`, `d5ade76`).** Six user-approved latency items —
+  the download worker sleeps while the queue is empty (1 s poll → 30 s
+  probe, wake on enqueue); Library load is library-scoped (110 ms → 5 ms
+  at a 62k-row chapter table); the novel reader caches its chapter body +
+  splits once (scrolling no longer re-lays-out every paragraph); the
+  browse page merge runs on a background isolate (inline in tests,
+  equality-tested); the six Thai-capable picker fonts ship bundled
+  (+1.5 MB APK, no runtime fetch / font-swap); browse cards cache their
+  intro-line measurement. Invariants in `PLAN_NOTES.md` 2026-12-04 (3);
+  design + numbers in `Docs/PERF_PLAN.md`.
+- **Browse paging + filter-judge fix (shipped in v1.9.2; `076c460`).**
+  User report: on the normal Browse feed, tags / "show only 18+" + novel
+  showed 5–6 titles and scrolling never added more ("takes a min but
+  still nothing coming"), with scroll lag. Fixes (details in
   `PLAN_NOTES.md` 2026-12-04 (2)): load-more is screen-driven with a
   bounded auto-fill burst (never item-builder-driven), the similar-band
   pass is incremental (7.4 s → 1.2 s per page at 3,000 cards in the test
@@ -31,9 +32,8 @@
   filter detail-JUDGES its un-rowed cards (`browse_filter_judge.dart`,
   newest first, one shared attempt ledger) so matches appear while
   scrolling. App-bar activity strip + "loading more" footer + "nothing
-  matches these filters yet" empty state. Not released; not yet on the
-  user's phone.
-- **v1.0.0 → v1.9.1 are live on GitHub Releases** (release-signed
+  matches these filters yet" empty state.
+- **v1.0.0 → v1.9.2 are live on GitHub Releases** (release-signed
   `StarCodex-<version>.apk`). v1.9.1 (2026-12-04) shipped the post-1.9.0
   fix batch: novels always open the text reader (per-series image modes
   no longer brick a text chapter; a text-less chapter with page images

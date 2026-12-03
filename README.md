@@ -157,7 +157,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.9.1](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.1).
+See [what changed in v1.9.2](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.2).
 
 ## 🛠️ Tech stack
 
@@ -213,6 +213,19 @@ Star_Codex/
 ```
 
 ## 📜 Status
+
+**v1.9.2 (2026-12-04)** — a fixes-and-speed release. The Browse feed
+keeps loading under a filter: "18+"/novel tags used to show a handful of
+titles forever, because later cards had no stored tags — the app now
+checks each new card's detail page as pages load and shows matches as
+they land. Load-more no longer dead-ends an empty filtered view or
+refetches nonstop on a short one, and page merging is ~6× faster and
+runs off the UI thread. App-wide speed: the download worker sleeps when
+the queue is empty, the Library tab reads only your library (110 ms →
+5 ms on a large database), the novel reader no longer re-lays-out every
+paragraph on every scroll tick, browse cards stop re-measuring text on
+each feed update, and the six Thai interface fonts ship inside the app
+(no first-run font download).
 
 **v1.9.1 (2026-12-04)** — a fix release on top of v1.9.0. Novels open in
 the text reader again (a saved "paged" choice could brick a text chapter,
