@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
 import '../../data/repo/browse_filter_judge.dart';
+import '../../data/repo/browse_merge_isolate.dart';
 import '../../data/repo/browse_repo.dart';
 import '../../data/sources/source_registry.dart';
 import 'browse_scope_providers.dart'
@@ -428,7 +429,9 @@ class BrowseController extends StateNotifier<BrowseState> {
         state = state.copyWith(loadingMore: false);
         return;
       }
-      final groups = mergeGroupLists(previous, batch.groups);
+      // The merge is the largest per-page UI-isolate cost at depth — run
+      // it off-thread (inline inside tests; see browse_merge_isolate.dart).
+      final groups = await mergeGroupListsOffThread(previous, batch.groups);
       final failed = {...state.failedSources};
       failed.addAll(batch.failures.map((f) => f.sourceId));
       // The cards this page appended carry their stored type / tags /

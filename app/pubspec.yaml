@@ -94,6 +94,13 @@ flutter:
     - assets/i18n/
     # Drawer header logo (216 px, generated from Picture/star_codex_icon.png).
     - assets/branding/
+    # Pre-bundled Google Fonts (2026-12-04 perf batch): the six Thai-capable
+    # families the font picker offers, weights 400/500/600/700, named
+    # "<Family>-<Variant>.ttf" — google_fonts loads these from the asset
+    # manifest before any network/file-cache fetch, so text never waits for
+    # or re-flows after a runtime download. Files are content-verified
+    # (sha256 + length) against the package's own metadata.
+    - assets/fonts/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
