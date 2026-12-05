@@ -1,19 +1,31 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:html/dom.dart' as html_dom;
-import 'package:html/parser.dart' as html_parser;
-
 import '../../../core/net/net_exception.dart';
 import '../../../core/net/safe_http.dart';
-import '../../../core/utils/thai.dart';
 import '../source_api.dart';
+import 'oremanga_parse.dart';
+import 'oremanga_reader.dart';
 
-/// oremanga.net — Thai manga site on a custom WP theme (probed live
-/// 2026-11-03; main feed — carries an explicit Manga/Manhwa/Manhua type
-/// badge on tiles and series pages). Feed paginates as `/page/N/`
-/// (`.flexbox4-item` tiles, mixed-case `/series/<Slug>/` URLs), search is
-/// GET `/?s=<q>` (`.flexbox2-item` tiles), chapters
-/// `/<series-slug>/<n>-<series-slug>/` with Thai-month dates, reader
-/// images are plain `img` tags inside `.reader-area-main`.
+export 'oremanga_parse.dart';
+export 'oremanga_reader.dart';
+
+/// oremanga.net — rebuilt on Next.js App Router (probed live 2026-12-06;
+/// the 2026-11-03 WordPress theme is gone — every old selector counts 0).
+///
+/// - series: `/manga/<slug>` (old `/series/<Slug>/` 301s here);
+/// - chapters: `/manga/<slug>/chapter-<n>` — the old
+///   `/<slug>/<n>-<slug>/` shape answers 404, hence the reader-side shim
+///   in [OremangaSource.pages] for rows stored before the rebuild;
+/// - feed: `/latest/page/N` ("อัปเดตล่าสุด", 24 tiles per page; the
+///   homepage renders the first 12 of the same listing);
+/// - search: the public `GET /api/v1/search?q=` JSON endpoint — the site's
+///   `/?s=` no longer searches (it returns the homepage) and `/search` is
+///   a client-rendered shell;
+/// - genres: `/genre/<term>/page/N`;
+/// - chapter pages ship the page list in the RSC flight payload
+///   (`"pages":[{"index","src","puzzle"}]`), with only page 1 rendered as
+///   an `<img data-pg>`; see [oremanga_parse.dart] and
+///   [oremanga_reader.dart] for the rules.
+///
+/// Images on `img.oremanga.net` answer 200 with or without a Referer.
 class OremangaSource implements Source {
   OremangaSource(this.http);
 
@@ -24,13 +36,16 @@ class OremangaSource implements Source {
   @override
   String get name => 'Oremanga';
   @override
-  String get baseUrl => 'https://www.oremanga.net';
+  String get baseUrl => oremangaBase;
   @override
   String get referer => '$baseUrl/';
   @override
   String? get imageReferer => referer;
   @override
   bool get supportsNovels => false;
+
+  /// Page URLs are permanent media paths (`/2026/09/<bucket>/<hash>.jpg`)
+  /// with no signature or expiry — cached lists stay valid.
   @override
   bool get pageUrlsExpire => false;
 
@@ -39,20 +54,30 @@ class OremangaSource implements Source {
     int page = 1,
     bool popular = false,
   }) async {
-    // The homepage renders several "มาใหม่" sections (มังงะ/มังฮวา/…) of
-    // the same tile shape and paginates as a whole; the union is the
-    // feed (deduped by URL). No separate popular ordering exists.
-    final uri =
-        Uri.parse(page <= 1 ? '$baseUrl/' : '$baseUrl/page/$page/');
-    return parseOremangaTiles(await _fetch(uri));
+    // Page 1 is `/latest`, not the homepage: the homepage's "อัปเดตล่าสุด"
+    // section renders only the first 12 of the same 24 tiles that
+    // `/latest/page/1` lists, so paging from the homepage would drop
+    // entries 13–24 for good. `/latest/page/N` is the site's own
+    // continuation. No popularity ordering is used for this source.
+    final uri = page <= 1
+        ? Uri.parse('$baseUrl/latest')
+        : Uri.parse('$baseUrl/latest/page/$page');
+    return parseOremangaUpdateTiles(await _fetch(uri));
   }
 
   @override
   Future<List<SourceSeries>> search(String query, {int page = 1}) async {
-    if (page > 1) return const []; // WP search page 1 is enough here
-    return parseOremangaSearchCards(await _fetch(
-      Uri.parse('$baseUrl/').replace(queryParameters: {'s': query}),
-    ));
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    // `/?s=` renders the homepage; `/search` is a client shell whose hits
+    // only exist in this JSON endpoint (24 per page, `hasMore`).
+    final uri = Uri.parse('$baseUrl/api/v1/search').replace(
+      queryParameters: {
+        'q': q,
+        if (page > 1) 'page': '$page',
+      },
+    );
+    return parseOremangaSearchJson(await _fetch(uri));
   }
 
   @override
@@ -62,18 +87,15 @@ class OremangaSource implements Source {
 
   @override
   Future<ChapterPages> pages(String chapterUrl) async {
-    final doc = html_parser.parse(await _fetch(Uri.parse(chapterUrl)));
-    final urls = doc
-        .querySelectorAll('.reader-area-main img[src]')
-        .map((img) => img.attributes['src'])
-        .whereType<String>()
-        .where((u) => u.startsWith('http'))
-        .toList();
+    // Rows saved by installs that read the old site still carry its 404ing
+    // chapter URLs; rewrite before the request so those chapters open.
+    final target = oremangaLegacyChapterUrl(chapterUrl);
+    final urls = parseOremangaPages(await _fetch(Uri.parse(target)));
     if (urls.isEmpty) {
       throw SourceException(
         id,
         SourceErrorKind.parse,
-        detail: 'no reader-area-main images on $chapterUrl',
+        detail: 'no reader pages on $target',
       );
     }
     return ChapterPages(imageUrls: urls);
@@ -83,20 +105,20 @@ class OremangaSource implements Source {
   Future<String?> novelText(String chapterUrl) async => null;
 
   @override
-  Future<List<SourceRecentStamp>> recentStamps() async => const [];
+  Future<List<SourceRecentStamp>> recentStamps() async =>
+      parseOremangaRecentStamps(await _fetch(Uri.parse('$baseUrl/')));
 
   @override
-  Future<List<SourceGenre>> genres() async {
-    final doc = html_parser.parse(await _fetch(Uri.parse('$baseUrl/')));
-    return parseOremangaGenres(doc);
-  }
+  Future<List<SourceGenre>> genres() async =>
+      parseOremangaGenres(await _fetch(Uri.parse('$baseUrl/')));
 
   @override
   Future<List<SourceSeries>> browseGenre(String term, {int page = 1}) async {
-    final path = page <= 1
-        ? '$baseUrl/genre/$term/'
-        : '$baseUrl/genre/$term/page/$page/';
-    return parseOremangaSearchCards(await _fetch(Uri.parse(path)));
+    final slug = Uri.encodeComponent(term);
+    final uri = page <= 1
+        ? Uri.parse('$baseUrl/genre/$slug')
+        : Uri.parse('$baseUrl/genre/$slug/page/$page');
+    return parseOremangaCards(await _fetch(uri));
   }
 
   Future<String> _fetch(Uri uri) async {
@@ -114,177 +136,4 @@ class OremangaSource implements Source {
     }
     return SourceException(id, SourceErrorKind.network, detail: e.toString());
   }
-}
-
-/// Feed tiles (`.flexbox4-item`): thumb link = series URL, `span.type` =
-/// platform type, `.title a` = title, first `ul.chapter li` carries the
-/// chapter label + a relative stamp ("5 ชั่วโมง ที่แล้ว"). Section
-/// repeats of the same series collapse via the URL dedupe.
-@visibleForTesting
-List<SourceSeries> parseOremangaTiles(String body) {
-  final doc = html_parser.parse(body);
-  final out = <SourceSeries>[];
-  final seen = <String>{};
-  for (final tile in doc.querySelectorAll('.flexbox4-item')) {
-    final href = tile.querySelector('.flexbox4-thumb a[href]')
-            ?.attributes['href'] ??
-        '';
-    final title = tile.querySelector('.title a')?.text.trim() ?? '';
-    if (href.isEmpty || title.isEmpty || !seen.add(href)) continue;
-    final first = tile.querySelector('ul.chapter li');
-    final stamp = parseSiteDate(
-        first?.querySelector('.date')?.text.trim() ?? '');
-    out.add(SourceSeries(
-      url: href,
-      title: title,
-      coverUrl: _abs(href,
-          tile.querySelector('.flexbox4-thumb img')?.attributes['src']),
-      chapterCountHint: parseChapterNumber(
-              first?.querySelector('a')?.text.trim() ?? '')
-          ?.toInt(),
-      type: _normalizeType(
-          tile.querySelector('.flexbox4-thumb .type')?.text.trim()),
-      lastUpdatedMs: stamp,
-    ));
-  }
-  return out;
-}
-
-/// Search + genre tiles (`.flexbox2-item`): big cover link with the
-/// title inside, `.type <Name>` div and a `.genres` chip row.
-@visibleForTesting
-List<SourceSeries> parseOremangaSearchCards(String body) {
-  final doc = html_parser.parse(body);
-  final out = <SourceSeries>[];
-  final seen = <String>{};
-  for (final tile in doc.querySelectorAll('.flexbox2-item')) {
-    final a = tile.querySelector('a[href][title]');
-    final href = a?.attributes['href'] ?? '';
-    final title = a?.attributes['title']?.trim() ?? '';
-    if (href.isEmpty || title.isEmpty || !seen.add(href)) continue;
-    out.add(SourceSeries(
-      url: href,
-      title: title,
-      coverUrl: _abs(href, tile.querySelector('img')?.attributes['src']),
-      type: _normalizeType(tile.querySelector('.type')?.text.trim()),
-      genres: [
-        for (final g in tile.querySelectorAll('.genres a'))
-          if (g.text.trim().isNotEmpty) g.text.trim(),
-      ],
-    ));
-  }
-  return out;
-}
-
-/// Series page: `.series-thumb img` cover, `h2` title, `span.type` /
-/// `span.status` (class-suffixed English values), `.series-genres a`,
-/// `.series-synops`, chapters in `ul.series-chapterlist` (newest first,
-/// "ตอนที่ 161" + Thai-month dates).
-@visibleForTesting
-SourceSeriesDetail parseOremangaDetail(String body, String sourceUrl) {
-  final doc = html_parser.parse(body);
-  final title = doc.querySelector('.series-titlex h2')?.text.trim() ??
-      doc.querySelector('.series-title h2')?.text.trim() ??
-      '';
-  if (title.isEmpty) {
-    throw SourceException(
-      'oremanga',
-      SourceErrorKind.parse,
-      detail: 'no series title on $sourceUrl',
-    );
-  }
-
-  final chapters = <SourceChapter>[];
-  final rows = doc.querySelectorAll('.series-chapterlist .flexch-infoz a');
-  for (var i = 0; i < rows.length; i++) {
-    final a = rows[i];
-    final href = a.attributes['href'] ?? '';
-    final label = a.querySelector('span')?.text.trim() ?? '';
-    if (href.isEmpty || label.isEmpty) continue;
-    // The date span nests inside the same <span> — strip it from the
-    // label before number parsing (its Thai-month text is not a number).
-    final dateText = a.querySelector('.date')?.text.trim();
-    var cleanLabel = label;
-    if (dateText != null && dateText.isNotEmpty) {
-      cleanLabel = label.replaceAll(dateText, '').trim();
-    }
-    chapters.add(SourceChapter(
-      url: href,
-      title: cleanLabel,
-      number:
-          parseChapterNumber(cleanLabel) ?? (rows.length - i).toDouble(),
-      uploadedAt: dateText == null ? null : parseSiteDate(dateText),
-    ));
-  }
-  chapters.sort((a, b) => a.number.compareTo(b.number));
-
-  return SourceSeriesDetail(
-    title: title,
-    description: _nonEmpty(doc.querySelector('.series-synops')?.text),
-    tags: [
-      for (final g in doc.querySelectorAll('.series-genres a'))
-        if (g.text.trim().isNotEmpty) g.text.trim(),
-    ],
-    type: _normalizeType(doc.querySelector('.series-info .type')?.text.trim()),
-    status: _normalizeStatus(doc.querySelector('.status')?.text.trim()),
-    coverUrl: _abs(
-        sourceUrl, doc.querySelector('.series-thumb img')?.attributes['src']),
-    chapters: chapters,
-  );
-}
-
-@visibleForTesting
-List<SourceGenre> parseOremangaGenres(html_dom.Document home) {
-  final seen = <String>{};
-  final out = <SourceGenre>[];
-  for (final a in home.querySelectorAll('a[href*="/genre/"]')) {
-    final href = a.attributes['href'] ?? '';
-    final name = a.text.trim();
-    if (href.isEmpty || name.isEmpty) continue;
-    final term = Uri.tryParse(href)?.pathSegments
-            .where((s) => s.isNotEmpty)
-            .last ??
-        '';
-    if (term.isEmpty || !seen.add(term)) continue;
-    out.add(SourceGenre(name: name, term: term));
-  }
-  return out;
-}
-
-String? _nonEmpty(String? s) =>
-    (s == null || s.trim().isEmpty) ? null : s.trim();
-
-String? _normalizeType(String? raw) {
-  switch (raw?.trim().toLowerCase()) {
-    case 'manga':
-      return 'manga';
-    case 'manhwa':
-      return 'manhwa';
-    case 'manhua':
-      return 'manhua';
-    case 'novel':
-      return 'novel';
-    default:
-      return null;
-  }
-}
-
-String? _normalizeStatus(String? raw) {
-  switch (raw?.trim().toLowerCase()) {
-    case 'ongoing':
-    case 'on going':
-    case 'publishing':
-      return 'ongoing';
-    case 'completed':
-    case 'complete':
-    case 'end':
-      return 'completed';
-    default:
-      return null;
-  }
-}
-
-String? _abs(String base, String? url) {
-  if (url == null || url.isEmpty) return null;
-  return Uri.parse(base).resolve(url).toString();
 }

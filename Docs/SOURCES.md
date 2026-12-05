@@ -217,29 +217,57 @@ App-Router sites on the "Toonary" platform:
 
 ### oremanga.net — `app/lib/data/sources/oremanga/` (main feed)
 
-Custom WP theme (added 2026-11-03, probed live). The ONLY custom-engine
-main-feed site whose tiles carry an explicit type badge (`span.type`
-under the thumb → `/genre/manga|manhwa|manhua/`), so feed cards type
-themselves without a detail fetch.
+Rebuilt on **Next.js App Router** (re-probed live 2026-12-06; the
+2026-11-03 WordPress theme is gone — every old selector counts 0, old
+chapter URLs 404). Server HTML + the RSC flight payload carry everything;
+parsers live in `oremanga_parse.dart` (listings/search/detail/legacy URLs)
+and `oremanga_reader.dart` (chapter page list).
 
-- feed: homepage `//page/N/` — several "มาใหม่" sections of
-  `.flexbox4-item` tiles (thumb link = series URL, `.title a`, first
-  `ul.chapter li` = chapter hint + relative `.date` stamp); union
-  deduped by URL. Series URLs keep MIXED CASE (`/series/Momiji-to-Kouyou/`)
-  — never lowercase them.
-- search: GET `/?s=<q>` → `.flexbox2-item` cards (big cover link with
-  `title` attr, `.type <Name>` div, `.genres` chips). Same tile family
-  on `/genre/<term>/page/N/` (browseGenre + genres() from homepage
-  `/genre/` links).
-- detail `/series/<slug>/`: `.series-thumb img` cover, `.series-titlex
-  h2` title, `span.type` / `span.status` (class-suffixed English
-  values), `.series-genres a`, `.series-synops`; chapters
-  `ul.series-chapterlist .flexch-infoz a` — the date span nests INSIDE
-  the label span (strip before number parsing), Thai month dates
-  ("2 พฤศจิกายน 2026").
-- reader: `/<series-slug>/<n>-<series-slug>/` — plain `img` tags inside
-  `div.reader-area-main` (host `img.oremanga.net`), server-rendered in
-  order.
+- series `/manga/<slug>` (old `/series/<Slug>/` 301s here), chapters
+  `/manga/<slug>/chapter-<n>`. Chapter numbers may be decimal
+  (`chapter-4.5`).
+- feed: `/latest` + `/latest/page/N` — 24 tiles per page of
+  `li > a[href="/manga/<slug>"]` (cover `<img>` wrapped in
+  `/_next/image?url=<encoded>`, title `span.line-clamp-2`, Thai type badge
+  `span.absolute` under the thumb, short chapter `<ul>` whose first row
+  gives the hint and an absolute `<time dateTime>`). The homepage renders
+  only the first 12 of the same listing, so page 1 uses `/latest` (paging
+  from the homepage would skip entries 13–24). `popular` is ignored.
+- search: GET `/api/v1/search?q=<q>&page=N` → JSON
+  `{"hits":[{"slug","titleTh","titleEn","type","latestChapter",
+  "contentRating","cover","lastChapterAt"}],…,"hasMore"}` (24/page).
+  `/?s=` is DEAD (returns the homepage) and `/search` is a client-only
+  shell — do not go back to HTML search. `contentRating` `all|15|18`;
+  only `18` sets `isAdult`.
+- genres: `/genre/<term>` + `/genre/<term>/page/N` — cover cards with an
+  `h3` title and the site's own `18+` badge. `genres()` scrapes the
+  footer `/genre/` menu (some terms are the site's hex-encoded Thai
+  slugs, passed through verbatim).
+- detail `/manga/<slug>`: `h1` title, the `<p>` immediately before it is
+  `<type> · <status>` in Thai (`มังงะ/มังฮวา/มังฮัว · กำลังออก/จบแล้ว`),
+  `div.series-cover img` cover, `p.whitespace-pre-line` synopsis (empty
+  on titles without one), `rounded-full` `/genre/` chips are the tags.
+  **Hidden-chapter rule:** the panel
+  `section[aria-labelledby="chapters"]` server-renders only a window
+  (here 10–39 plus the "อ่านตอนแรก" hero link to chapter 1) while
+  `#chapters .tnum` carries the true total ("ตอนทั้งหมด 39"). The parser
+  synthesizes every missing integer up to the largest listed number as
+  `/manga/<slug>/chapter-<n>`, no date — a wrong guess fails alone in the
+  reader (chapter-8/9 URLs verified 200).
+- reader: the RSC payload's
+  `{"data":{"chapter":{"access":"free"},"pages":[{"index","src","saver",
+  "puzzle"}]}}` is the source of truth. Only `access == "free"` chapters
+  are used; `puzzle != null` pages are dropped (obfuscated — never
+  requested or decoded); `src` URLs come back in `index` order. Only
+  page 1 is server-rendered as `<img data-pg="0:0" src>`; the rest are
+  empty `<div data-pg>` placeholders, so `.reader-area-main` is gone and
+  an `img` sweep would yield exactly one page. Fallback when the page
+  carries no chapter record: those `<img data-pg>` tags.
+- images: `img.oremanga.net/YYYY/MM/<bucket>/<hash>.jpg` — permanent, no
+  signature; 200 with or without a Referer (probed 2026-12-06).
+- legacy rows: chapter URLs stored before the rebuild
+  (`/<slug>/<n>-<slug>/`) answer 404 and are rewritten in `pages()` to
+  `/manga/<slug>/chapter-<n>`.
 
 ### madoo-manga.com / 1668manga.com — Madara configs (main feed)
 
