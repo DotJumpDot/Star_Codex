@@ -314,6 +314,39 @@ class DownloadsDao {
       whereArgs: [state],
       orderBy: 'priority DESC, created_at ASC');
 
+  /// Every live queue row with the chapter + series fields the Offline tab
+  /// renders, in ONE statement (2026-12-06). Replaces the old per-row loop
+  /// — four `byState` scans, then `chaptersDao.byId`, `seriesDao.byId` and
+  /// `chaptersDao.pages` (every page row of the chapter) per queue row,
+  /// i.e. 300+ queries per downloaded page at 100 queued chapters.
+  ///
+  /// Semantics kept identical to that loop: a downloads row whose chapter
+  /// is gone is dropped (the INNER JOIN), a missing series reads as NULL
+  /// (the repo maps it to '?'/no cover/not a novel), and the order is the
+  /// old four-scan order — state rank, then each state's
+  /// `priority DESC, created_at ASC`.
+  Future<List<Map<String, Object?>>> queueRowsWithDetails() => db.rawQuery('''
+    SELECT d.chapter_id, d.state, d.error,
+           c.series_id, c.number, c.source_id,
+           s.title AS series_title, s.cover_hash, s.type AS series_type,
+           (SELECT COUNT(*) FROM chapter_pages p
+             WHERE p.chapter_id = c.id) AS pages_total,
+           (SELECT COUNT(*) FROM chapter_pages p
+             WHERE p.chapter_id = c.id AND p.content_hash IS NOT NULL)
+             AS pages_done
+    FROM downloads d
+    JOIN chapters c ON c.id = d.chapter_id
+    LEFT JOIN series s ON s.id = c.series_id
+    WHERE d.state IN ('running', 'queued', 'paused', 'error')
+    ORDER BY CASE d.state
+               WHEN 'running' THEN 0
+               WHEN 'queued' THEN 1
+               WHEN 'paused' THEN 2
+               ELSE 3
+             END,
+             d.priority DESC, d.created_at ASC
+  ''');
+
   Future<int> delete(int chapterId) =>
       db.delete('downloads', where: 'chapter_id = ?', whereArgs: [chapterId]);
 }

@@ -312,7 +312,13 @@ void main() {
         idle: const Duration(milliseconds: 200),
       );
       r.start();
-      await _waitFor(() => r.debugTicks >= 1 && !r.debugTicking);
+      // tick() clears debugTicking, then awaits its empty-queue probe and
+      // only then arms the next timer — wait for the arm, not just the tick
+      // end, or the read below lands inside that async gap.
+      await _waitFor(() =>
+          r.debugTicks >= 1 &&
+          !r.debugTicking &&
+          r.debugNextDelay == const Duration(milliseconds: 200));
       expect(
         r.debugNextDelay,
         const Duration(milliseconds: 200),

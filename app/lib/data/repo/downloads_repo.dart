@@ -77,6 +77,7 @@ class DownloadsRepo {
     this.isUnmetered,
     this.activeInterval = const Duration(seconds: 1),
     this.idleInterval = const Duration(seconds: 30),
+    this.snapshotCooldown = const Duration(seconds: 1),
   });
 
   final ReaderRepo readerRepo;
@@ -89,6 +90,15 @@ class DownloadsRepo {
   /// Poll spacing while the queue has work / while it is empty.
   final Duration activeInterval;
   final Duration idleInterval;
+
+  /// Minimum REAL time between two page-loop snapshot rebuilds (2026-12-06:
+  /// the worker used to rebuild the entire queue snapshot after every
+  /// page, and every distinct snapshot makes a mounted Offline tab re-run
+  /// its ready-offline query). A page takes 0.3–1 s, so one second keeps
+  /// the "12/23 หน้า" progress live while cutting most mid-chapter
+  /// emissions. Injectable so a test can pin the coalescing without racing
+  /// the real host pacing.
+  final Duration snapshotCooldown;
 
   /// Broadcast after every state change — the Offline tab + bell UI
   /// listen instead of polling.
@@ -108,10 +118,12 @@ class DownloadsRepo {
   bool _wifiPausedAnnounced = false;
 
   /// Test hooks: how many ticks ran, the delay the next one is due in
-  /// (null = no timer armed), and whether a tick is mid-flight.
+  /// (null = no timer armed), whether a tick is mid-flight, and how many
+  /// times [refreshSnapshot] actually ran its queue query.
   int debugTicks = 0;
   Duration? debugNextDelay;
   bool get debugTicking => _ticking;
+  int debugSnapshotBuilds = 0;
 
   /// 3 retries with doubling backoff, then state=error (doc 13 §Engine).
   /// In-memory only — the v1 worker dies with the app anyway.
@@ -121,6 +133,11 @@ class DownloadsRepo {
   static const _maxRetries = 3;
   static const _estimateBytesPerChapter = 8 * 1024 * 1024;
   static const _estimateBytesPerNovel = 64 * 1024;
+
+  /// Monotonic real time for the page-loop cooldown — a wall-clock jump must
+  /// not stall or burst the progress updates. [refreshSnapshot] stamps it.
+  final _clock = Stopwatch()..start();
+  int _lastSnapshotBuildAtMs = -1000000;
 
   /// Section 1 of the Offline tab (doc 13 §A): done downloads whose files
   /// STILL EXIST on disk, grouped per series. The JOIN through `blobs` is
@@ -374,7 +391,9 @@ class DownloadsRepo {
             ReaderPageRef(idx: page.idx, url: page.url),
             source.imageReferer ?? '',
           );
-          await refreshSnapshot(); // live "12/23 หน้า" progress
+          // Live "12/23 หน้า" progress, coalesced to one rebuild per
+          // second of real time — per page it re-scanned the whole queue.
+          await _refreshSnapshotThrottled();
         }
       }
       await downloadsDao.updateState(chapterId, 'done');
@@ -400,6 +419,18 @@ class DownloadsRepo {
 
   QueueSnapshot? _lastSnapshot;
 
+  /// Page-loop rebuild: at most one per [snapshotCooldown] of real time,
+  /// otherwise it returns at once (no timer, nothing pending). [tick] still
+  /// rebuilds unconditionally after a chapter finishes, so the final state
+  /// is never stale.
+  Future<void> _refreshSnapshotThrottled() async {
+    final now = _clock.elapsedMilliseconds;
+    if (now - _lastSnapshotBuildAtMs < snapshotCooldown.inMilliseconds) {
+      return;
+    }
+    await refreshSnapshot();
+  }
+
   /// Rows compare by identity-relevant fields only — the Offline tab
   /// re-runs its ready-offline query on every distinct snapshot.
   static bool _sameSnapshot(QueueSnapshot a, QueueSnapshot b) {
@@ -421,33 +452,14 @@ class DownloadsRepo {
     return true;
   }
 
-  /// Rebuild the snapshot: queue rows + live page counts + pinned size.
-  /// Identical snapshots are suppressed (idle no-op).
+  /// Rebuild the snapshot: queue rows (one joined query, 2026-12-06) +
+  /// pinned size. Identical snapshots are suppressed (idle no-op).
   Future<void> refreshSnapshot({bool wifiPaused = false}) async {
-    final rows = <QueueRow>[];
-    for (final state in const ['running', 'queued', 'paused', 'error']) {
-      for (final r in await downloadsDao.byState(state)) {
-        final chapter =
-            await chaptersDao.byId(r['chapter_id'] as int);
-        if (chapter == null) continue;
-        final series = await seriesDao.byId(chapter.seriesId);
-        final pages = await chaptersDao.pages(chapter.id!);
-        final done = pages.where((p) => p.contentHash != null).length;
-        rows.add(QueueRow(
-          chapterId: chapter.id!,
-          seriesId: chapter.seriesId,
-          seriesTitle: series?.title ?? '?',
-          coverHash: series?.coverHash,
-          number: chapter.number,
-          sourceId: chapter.sourceId,
-          state: r['state'] as String,
-          error: r['error'] as String?,
-          pagesDone: done,
-          pagesTotal: pages.length,
-          isNovel: series?.type == 'novel',
-        ));
-      }
-    }
+    debugSnapshotBuilds++;
+    _lastSnapshotBuildAtMs = _clock.elapsedMilliseconds;
+    final rows = [
+      for (final r in await downloadsDao.queueRowsWithDetails()) _queueRow(r),
+    ];
     final snap = QueueSnapshot(
       rows: rows,
       wifiPaused: wifiPaused,
@@ -458,6 +470,22 @@ class DownloadsRepo {
     _lastSnapshot = snap;
     _snapshots.add(snap);
   }
+
+  /// One joined DAO row → [QueueRow]. A missing series (LEFT JOIN) keeps
+  /// the old `seriesDao.byId` fallbacks: '?' title, no cover, not a novel.
+  static QueueRow _queueRow(Map<String, Object?> r) => QueueRow(
+        chapterId: r['chapter_id'] as int,
+        seriesId: r['series_id'] as int,
+        seriesTitle: (r['series_title'] as String?) ?? '?',
+        coverHash: r['cover_hash'] as String?,
+        number: (r['number'] as num).toDouble(),
+        sourceId: r['source_id'] as String,
+        state: r['state'] as String,
+        error: r['error'] as String?,
+        pagesDone: (r['pages_done'] as num).toInt(),
+        pagesTotal: (r['pages_total'] as num).toInt(),
+        isNovel: r['series_type'] == 'novel',
+      );
 }
 
 /// One ready-offline group (doc 13 §A section 1).
