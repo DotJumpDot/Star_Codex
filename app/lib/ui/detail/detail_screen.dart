@@ -222,6 +222,11 @@ class _DetailBody extends ConsumerStatefulWidget {
 }
 
 class _DetailBodyState extends ConsumerState<_DetailBody> {
+  /// Most of the screen height the open intro panel may take. On a
+  /// 393×851 phone that is ≈300 px — about ten chip rows — and leaves the
+  /// chapter list ≈190 px (three rows) under the fixed header.
+  static const _introMaxHeightFraction = 0.35;
+
   bool _altExpanded = false;
   bool _introExpanded = false;
   String? _selectedSourceId;
@@ -322,12 +327,29 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
+          // The open panel may take this share of the screen height and
+          // no more (user report 2026-12-06): the header is a fixed
+          // Column, so a 30+ tag intro outgrew the viewport and left the
+          // chapter list below it with no height at all. Past the cap the
+          // panel scrolls on its own; the list always keeps the rest.
           child: _introExpanded
               // Tap anywhere on the open panel collapses it (user request
               // 2026-10-28); the toggle row itself still flips both ways.
-              ? IntroductionExpansion(
-                  vm: vm,
-                  onCollapse: () => setState(() => _introExpanded = false),
+              ? SizedBox(
+                  width: double.infinity,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height *
+                          _introMaxHeightFraction,
+                    ),
+                    child: SingleChildScrollView(
+                      child: IntroductionExpansion(
+                        vm: vm,
+                        onCollapse: () =>
+                            setState(() => _introExpanded = false),
+                      ),
+                    ),
+                  ),
                 )
               : const SizedBox(width: double.infinity, height: 0),
         ),
