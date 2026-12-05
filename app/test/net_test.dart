@@ -378,15 +378,16 @@ void main() {
 
     test('image-class hosts get relaxed rules', () async {
       final limiter = RateLimiter(seed: 7);
-      limiter.registerImageHost('img9.cdn-fast.net');
-      expect(limiter.isImageHost('img9.cdn-fast.net'), isTrue);
-      expect(limiter.isImageHost('deep.img9.cdn-fast.net'), isTrue);
+      // Static list only since 2026-12-06 (registerImageHost is gone; the
+      // image flag on acquire() covers every other host).
+      expect(limiter.isImageHost('image.cdend.com'), isTrue);
+      expect(limiter.isImageHost('deep.image.cdend.com'), isTrue);
       expect(limiter.isImageHost('www.go-manga.com'), isFalse);
 
       var inFlight = 0;
       var maxInFlight = 0;
       Future<void> task() async {
-        final release = await limiter.acquire('img9.cdn-fast.net');
+        final release = await limiter.acquire('image.cdend.com');
         inFlight++;
         maxInFlight = maxInFlight > inFlight ? maxInFlight : inFlight;
         // Hold long enough that even worst-case jitter (+300ms per gap)

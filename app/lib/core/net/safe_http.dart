@@ -222,13 +222,24 @@ class SafeHttp {
         .bytes;
   }
 
-  Future<Uint8List> getBytes(Uri uri, {String? referer}) async {
-    return (await _loopFull(uri, referer: referer)).bytes;
+  /// GET binary data. [image] marks every binary GET in the app — it puts
+  /// the request on the host's IMAGE queue (its own gate and the image
+  /// pacing rule; see [RateLimiter.acquire]).
+  Future<Uint8List> getBytes(
+    Uri uri, {
+    String? referer,
+    bool image = false,
+  }) async {
+    return (await _loopFull(uri, referer: referer, image: image)).bytes;
   }
 
   Future<({Uint8List bytes, Map<String, String> headers, Uri uri})> _loopFull(
       Uri uri,
-      {String? referer, String method = 'GET', Object? data, String? contentType}) async {
+      {String? referer,
+      String method = 'GET',
+      Object? data,
+      String? contentType,
+      bool image = false}) async {
     // An EMPTY referer string never reaches the wire as a bare
     // `Referer:` header: 1668manga's page CDN (img.168toon.com) 403s
     // "error code: 1011" on any request whose headers include a Referer,
@@ -237,7 +248,11 @@ class SafeHttp {
     var current = uri;
     for (var hop = 0; hop <= 8; hop++) {
       final response = await _run(current,
-          referer: referer, method: method, data: data, contentType: contentType);
+          referer: referer,
+          method: method,
+          data: data,
+          contentType: contentType,
+          image: image);
       final status = response.statusCode ?? 0;
       if (status >= 300 && status < 400) {
         final location = response.headers.value(HttpHeaders.locationHeader);
@@ -269,9 +284,13 @@ class SafeHttp {
   }
 
   Future<Response<List<int>>> _run(Uri uri,
-      {String? referer, String method = 'GET', Object? data, String? contentType}) async {
+      {String? referer,
+      String method = 'GET',
+      Object? data,
+      String? contentType,
+      bool image = false}) async {
     await _validate(uri);
-    final release = await _rateLimiter.acquire(uri.host);
+    final release = await _rateLimiter.acquire(uri.host, image: image);
     try {
       // WAF ladder: gate-less instances (tests) always take the direct
       // Dio lane. GETs on a lane the gate learned for this host go

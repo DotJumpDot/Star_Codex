@@ -143,7 +143,13 @@ class ImagePipeline {
   Future<PageResult> fetchAndStore(String url, {String? referer}) async {
     final Uint8List original;
     try {
-      original = await http.getBytes(Uri.parse(url), referer: referer);
+      // Every binary GET in the app is an image. Marking it puts the
+      // request on the host's image queue: on hosts missing from the
+      // static image list (oremanga, 1668, inu-manga, niceoppai,
+      // whytoon) reader pages and covers were paced like web pages — one
+      // start per 0.7–1.0 s (2026-12-06).
+      original =
+          await http.getBytes(Uri.parse(url), referer: referer, image: true);
     } on NetException catch (e) {
       throw SourceException('pipeline', SourceErrorKind.network,
           detail: e.toString());

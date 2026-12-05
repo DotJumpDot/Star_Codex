@@ -71,8 +71,9 @@ final sourcesProvider = StateNotifierProvider<SourcesController, List<Source>>(
 
 final rateLimiterProvider = Provider((ref) => RateLimiter());
 
-/// Single shared network door — uses the shared rate limiter so runtime
-/// image-host registrations (ts_reader CDN domains) apply to every request.
+/// Single shared network door — uses the shared rate limiter, so every
+/// request goes through the same per-host politeness gates (image traffic
+/// gets its own queue per host; see RateLimiter.acquire).
 /// The WAF gate rides along so Cloudflare-blocked hosts can climb the
 /// cronet/webview ladder (PLAN_NOTES 2026-10-23).
 final wafGateProvider = Provider((ref) => WafGate(
