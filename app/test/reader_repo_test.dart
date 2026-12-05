@@ -312,6 +312,32 @@ void main() {
       expect(rows.single.contentHash, isNotNull);
     });
 
+    test('a fetched page row ends with hash + bytes + dims set', () async {
+      final source = FakeSource('slow-manga');
+      final repoWithSource = ReaderRepo(
+        sources: [source],
+        seriesDao: SeriesDao(db),
+        chaptersDao: chaptersDao,
+        blobs: BlobStore(rootDir: tempRoot, blobsDao: BlobsDao(db)),
+        pipeline: repo.pipeline,
+      );
+      final c = seed(1, 'slow-manga', 2, 'https://a/ch2');
+      final id =
+          await seedChapter(c, pageUrls: ['https://www.example.com/p2.jpg']);
+      final ref = ReaderPageRef(idx: 0, url: 'https://www.example.com/p2.jpg');
+
+      final pf = await repoWithSource.fetchPage(id, ref, source.referer);
+
+      // setPageStored persists the WHOLE fetch result in its one UPDATE —
+      // the row must carry hash, stored size and dims, not just the hash.
+      final row = (await chaptersDao.pages(id)).single;
+      expect(row.contentHash, pf.hash);
+      expect(row.bytes, isNotNull);
+      expect(row.bytes, greaterThan(0));
+      expect(row.width, isNotNull);
+      expect(row.height, isNotNull);
+    });
+
     test('queue: max 2 active under load (doc 10 §Prefetch)', () async {
       var active = 0;
       var peak = 0;

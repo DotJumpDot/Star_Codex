@@ -38,6 +38,11 @@ class BlobStore {
 
   Future<BlobRow?> blobRow(String hash) => _dao.byHash(hash);
 
+  /// Whether one stored file still exists on disk, for callers that
+  /// already hold its [BlobRow] — avoids [exists]'s second DB read.
+  Future<bool> fileExists(String relativePath) =>
+      File(absolutePath(relativePath)).exists();
+
   Future<BlobUrlRow?> urlIndex(String url) => _dao.urlIndex(url);
 
   Future<void> putUrlIndex(BlobUrlRow row) => _dao.upsertUrlIndex(row);

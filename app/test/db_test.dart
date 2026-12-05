@@ -306,6 +306,64 @@ void main() {
     await db.close();
   });
 
+  test('v16→v17: the two hot-path indexes appear on old installs', () async {
+    await openTestDb(); // init sqflite ffi for direct file opens
+    final dbPath = p.join(
+      Directory.systemTemp.createTempSync('sc_mig17').path,
+      'mig.db',
+    );
+    final old = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    // Pretend-v16 install: a freshly created database already carries the
+    // v17 indexes, so drop them — the upgrade chain must re-create them
+    // (the same metadata rollback trick as the v15→v16 test).
+    await old.execute('DROP INDEX IF EXISTS idx_series_sources_link');
+    await old.execute('DROP INDEX IF EXISTS idx_downloads_state');
+    await old.setVersion(16);
+    await old.close();
+
+    final db = await openDb(
+      path: dbPath,
+      factory: databaseFactoryFfi,
+      singleInstance: false,
+    );
+    final indexes = await db.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: "type = 'index' AND name IN "
+          "('idx_series_sources_link', 'idx_downloads_state')",
+    );
+    expect({for (final r in indexes) r['name'] as String}, {
+      'idx_series_sources_link',
+      'idx_downloads_state',
+    });
+    // Column ORDER matters: each index must lead with the equality column
+    // its query filters on, or SQLite cannot use it.
+    final link =
+        await db.rawQuery("PRAGMA index_info('idx_series_sources_link')");
+    expect([for (final r in link) r['name']], ['source_id', 'source_url']);
+    final state =
+        await db.rawQuery("PRAGMA index_info('idx_downloads_state')");
+    expect(
+        [for (final r in state) r['name']], ['state', 'priority', 'created_at']);
+    await db.close();
+  });
+
+  test('a fresh install creates the two v17 indexes', () async {
+    final indexes = await db.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: "type = 'index' AND name LIKE 'idx_%'",
+    );
+    expect(
+      {for (final r in indexes) r['name'] as String},
+      containsAll(['idx_series_sources_link', 'idx_downloads_state']),
+    );
+  });
+
   test('v1→v5 migration adds the new sources + quota + last_seen_at', () async {
     await openTestDb(); // init sqflite ffi for direct file opens
     final dbPath = p.join(

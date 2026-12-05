@@ -339,7 +339,9 @@ class ReaderRepo {
     if (hash == null) return null;
     final row = await blobs.blobRow(hash);
     if (row == null) return null;
-    if (!await blobs.exists(hash)) return null;
+    // The row already holds the path — re-reading it via blobs.exists()
+    // was a second query per cached page (2026-12-06).
+    if (!await blobs.fileExists(row.path)) return null;
     return PageFile(
         path: row.path, hash: hash, width: ref.width, height: ref.height);
   }
@@ -357,12 +359,13 @@ class ReaderRepo {
     return queue.run(() async {
       final result =
           await pipeline.fetchAndStore(ref.url, referer: referer);
-      await chaptersDao.setPageHash(chapterId, ref.idx, result.hash);
-      await chaptersDao.setPageBytes(chapterId, ref.idx, result.storedBytes);
-      if (result.width != null && result.height != null) {
-        await chaptersDao.setPageDims(
-            chapterId, ref.idx, result.width!, result.height!);
-      }
+      // One UPDATE carries hash + bytes + dims: the old three writes were
+      // four commits per first-time page (2026-12-06).
+      await chaptersDao.setPageStored(chapterId, ref.idx,
+          hash: result.hash,
+          bytes: result.storedBytes,
+          width: result.width,
+          height: result.height);
       return PageFile(
           path: result.path,
           hash: result.hash,

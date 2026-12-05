@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Single SQLite database (Plan/02). All timestamps are milliseconds since
 /// epoch (int). Migrations append only: bump [dbVersion], add a `case` in
 /// [onUpgrade] — never edit v1 statements after shipping.
-const dbVersion = 16;
+const dbVersion = 17;
 const dbFileName = 'manga_reader.db';
 
 class DbException implements Exception {
@@ -293,6 +293,24 @@ Future<Database> openDb({
                 'sort': i,
               }, conflictAlgorithm: ConflictAlgorithm.ignore);
             }
+            continue next15; // chain to v17
+          // v17 (2026-12-06, perf batch): two hot-path indexes —
+          // findSeriesIdBySourceLink filters (source_id, source_url) with
+          // only the (series_id, source_id) PK to lean on (a full scan per
+          // card tap, per merged member and per materialize re-check), and
+          // downloads.byState scans + sorts every queue row. IF NOT EXISTS
+          // keeps the migration idempotent (fresh installs create them in
+          // _schemaSql).
+          next15:
+          case 16:
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_series_sources_link '
+              'ON series_sources(source_id, source_url)',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_downloads_state '
+              'ON downloads(state, priority DESC, created_at ASC)',
+            );
           // Future migrations append cases here: `case 1: ...; continue next;`
           default:
             break;
@@ -340,6 +358,11 @@ const _schemaSql = [
     fetched_at          INTEGER NOT NULL,
     PRIMARY KEY (series_id, source_id)
   )''',
+  // v17 (2026-12-06): (source_id, source_url) is the identity lookup every
+  // card tap / merged member / materialize re-check runs; the table's PK
+  // (series_id, source_id) cannot serve it.
+  'CREATE INDEX IF NOT EXISTS idx_series_sources_link '
+      'ON series_sources(source_id, source_url)',
   '''
   CREATE TABLE tags(
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -449,6 +472,11 @@ const _schemaSql = [
     error      TEXT,
     created_at INTEGER NOT NULL
   )''',
+  // v17 (2026-12-06): the download queue's byState query filters on state
+  // then orders by (priority DESC, created_at ASC) — pre-sorted here so it
+  // never scans/sorts the table.
+  'CREATE INDEX IF NOT EXISTS idx_downloads_state '
+      'ON downloads(state, priority DESC, created_at ASC)',
   'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)',
   '''
   CREATE TABLE search_history(

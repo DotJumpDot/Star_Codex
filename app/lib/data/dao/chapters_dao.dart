@@ -127,20 +127,45 @@ class ChaptersDao {
   /// not land half-written (and 900 sequential round-trips are slow).
   Future<void> upsertAll(List<Chapter> chapters) {
     return db.transaction((txn) async {
+      // The stored numbers of each (series, source) in ONE read
+      // (2026-12-06): a lookup per chapter was 900 index seeks per detail
+      // fetch — and per backfilled feed card. A number inserted inside
+      // this loop joins the map, so a repeated number updates the row it
+      // just created, exactly as the per-chapter lookup did.
+      final stored = <String, Map<double, int>>{};
       for (final c in chapters) {
-        final rows = await txn.query('chapters',
-            columns: ['id'],
-            where:
-                'series_id = ? AND source_id = ? AND ABS(number - ?) < 1e-6',
-            whereArgs: [c.seriesId, c.sourceId, c.number],
-            limit: 1);
-        if (rows.isEmpty) {
-          await txn.insert('chapters', c.toRow());
-        } else {
-          final id = rows.first['id'] as int;
-          await txn.update('chapters', c.toRow()..remove('id'),
-              where: 'id = ?', whereArgs: [id]);
+        final key = '${c.seriesId}\u0000${c.sourceId}';
+        var ids = stored[key];
+        if (ids == null) {
+          final rows = await txn.query('chapters',
+              columns: ['id', 'number'],
+              where: 'series_id = ? AND source_id = ?',
+              whereArgs: [c.seriesId, c.sourceId]);
+          ids = {
+            for (final r in rows)
+              (r['number'] as num).toDouble(): r['id'] as int,
+          };
+          stored[key] = ids;
         }
+        var id = ids[c.number];
+        if (id == null) {
+          // No exact row: a stored number inside the epsilon still
+          // matches the same chapter it always did (float drift).
+          final rows = await txn.query('chapters',
+              columns: ['id'],
+              where:
+                  'series_id = ? AND source_id = ? AND ABS(number - ?) < 1e-6',
+              whereArgs: [c.seriesId, c.sourceId, c.number],
+              limit: 1);
+          if (rows.isEmpty) {
+            ids[c.number] = await txn.insert('chapters', c.toRow());
+            continue;
+          }
+          id = rows.first['id'] as int;
+          ids[c.number] = id;
+        }
+        await txn.update('chapters', c.toRow()..remove('id'),
+            where: 'id = ?', whereArgs: [id]);
       }
     });
   }
@@ -292,18 +317,23 @@ class ChaptersDao {
       db.update('chapter_pages', {'content_hash': contentHash},
           where: 'chapter_id = ? AND idx = ?', whereArgs: [chapterId, idx]);
 
-  /// Stored (WebP) size of one page — the download sheet's size estimate
-  /// reads real sizes once pages exist (doc 13 §A).
-  Future<void> setPageBytes(int chapterId, int idx, int bytes) =>
-      db.update('chapter_pages', {'bytes': bytes},
-          where: 'chapter_id = ? AND idx = ?', whereArgs: [chapterId, idx]);
-
-  /// Store dims sniffed from the original bytes — the reader reserves the
-  /// EXACT slot height on re-reads (doc 10: anti-jump).
-  Future<void> setPageDims(
-          int chapterId, int idx, int width, int height) =>
-      db.update('chapter_pages', {'width': width, 'height': height},
-          where: 'chapter_id = ? AND idx = ?', whereArgs: [chapterId, idx]);
+  /// Persist the whole result of ONE page fetch (hash + stored size, plus
+  /// the dims when both are known) in a single UPDATE. It used to be three
+  /// follow-up updates — four commits per first-time page (2026-12-06).
+  Future<void> setPageStored(int chapterId, int idx,
+      {required String hash, required int bytes, int? width, int? height}) {
+    final hasDims = width != null && height != null;
+    return db.update(
+        'chapter_pages',
+        {
+          'content_hash': hash,
+          'bytes': bytes,
+          if (hasDims) 'width': width,
+          if (hasDims) 'height': height,
+        },
+        where: 'chapter_id = ? AND idx = ?',
+        whereArgs: [chapterId, idx]);
+  }
 
   // --- novel text ---
 
