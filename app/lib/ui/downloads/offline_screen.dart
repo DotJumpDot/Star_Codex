@@ -60,6 +60,11 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
         .getInt('total_quota_bytes', 21474836480);
 
     final ready = _ready;
+    final noteTile = ListTile(
+        dense: true,
+        title: Text(t(context, 'offline.foreground_note'),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)));
     return Scaffold(
       appBar: starAppBar(
         context,
@@ -80,55 +85,61 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
           ? const SkeletonList()
           : RefreshIndicator(
               onRefresh: _reload,
-              child: ListView(
+              child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  _StorageHeader(
-                      pinnedBytes: snapshot.pinnedBytes, quotaBytes: quota),
+                slivers: [
+                  // The fixed rows stay eager like the old ListView
+                  // children; only the ready-series groups are lazy.
+                  SliverToBoxAdapter(
+                    child: _StorageHeader(
+                        pinnedBytes: snapshot.pinnedBytes,
+                        quotaBytes: quota),
+                  ),
                   if (snapshot.wifiPaused)
-                    ListTile(
-                      leading: const Icon(Icons.wifi_off),
-                      dense: true,
-                      title: Text(t(context, 'offline.wifi_paused'),
-                          style: Theme.of(context).textTheme.bodySmall),
+                    SliverToBoxAdapter(
+                      child: ListTile(
+                        leading: const Icon(Icons.wifi_off),
+                        dense: true,
+                        title: Text(t(context, 'offline.wifi_paused'),
+                            style: Theme.of(context).textTheme.bodySmall),
+                      ),
                     ),
                   if (snapshot.rows.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(t(context, 'offline.queue_section'),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Text(t(context, 'offline.queue_section'),
+                            style: Theme.of(context).textTheme.titleSmall),
+                      ),
+                    ),
+                    SliverToBoxAdapter(child: QueueSection(rows: snapshot.rows)),
+                  ],
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Text(t(context, 'offline.ready_section'),
                           style: Theme.of(context).textTheme.titleSmall),
                     ),
-                    QueueSection(rows: snapshot.rows),
-                  ],
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Text(t(context, 'offline.ready_section'),
-                        style: Theme.of(context).textTheme.titleSmall),
                   ),
-                  if (ready.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: EmptyState(
-                        icon: Icons.cloud_download_outlined,
-                        message: t(context, 'offline.empty'),
+                  if (ready.isEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: EmptyState(
+                          icon: Icons.cloud_download_outlined,
+                          message: t(context, 'offline.empty'),
+                        ),
                       ),
-                    )
-                  else
-                    for (final s in ready)
-                      _ReadySeriesTile(series: s, onChanged: _reload),
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      t(context, 'offline.foreground_note'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant),
                     ),
-                  ),
+                    SliverToBoxAdapter(child: noteTile),
+                  ] else ...[
+                    SliverList.builder(
+                      itemCount: ready.length,
+                      itemBuilder: (context, index) => _ReadySeriesTile(
+                          series: ready[index], onChanged: _reload),
+                    ),
+                    SliverToBoxAdapter(child: noteTile),
+                  ],
                 ],
               ),
             ),
@@ -182,8 +193,7 @@ class _ReadySeriesTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ExpansionTile(
       leading: _OfflineCover(hash: series.coverHash),
-      title: Text(series.title,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(series.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -206,8 +216,7 @@ class _ReadySeriesTile extends ConsumerWidget {
             TextButton.icon(
               icon: const Icon(Icons.edit_outlined, size: 16),
               label: Text(t(context, 'offline.pick_delete')),
-              onPressed: () =>
-                  _pickChaptersToDelete(context, ref),
+              onPressed: () => _pickChaptersToDelete(context, ref),
             ),
             TextButton.icon(
               icon: const Icon(Icons.delete_outline, size: 16),
@@ -242,8 +251,7 @@ class _ReadySeriesTile extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    final repo = ref.read(libraryRepoProvider);
-    await repo.removeSeriesDownloads(series.seriesId);
+    await ref.read(libraryRepoProvider).removeSeriesDownloads(series.seriesId);
     onChanged();
   }
 
@@ -285,8 +293,7 @@ class _ChapterDeleteSheetState extends ConsumerState<_ChapterDeleteSheet> {
   @override
   void initState() {
     super.initState();
-    _chapters =
-        ref.read(chaptersDaoProvider).byIds(widget.series.chapterIds);
+    _chapters = ref.read(chaptersDaoProvider).byIds(widget.series.chapterIds);
   }
 
   @override
@@ -301,22 +308,24 @@ class _ChapterDeleteSheetState extends ConsumerState<_ChapterDeleteSheet> {
             return Column(
               children: [
                 Expanded(
-                  child: ListView(
-                    children: [
-                      for (final (id, number) in chapters)
-                        CheckboxListTile(
-                          dense: true,
-                          value: _picked.contains(id),
-                          title: Text(formatChapterNumber(number)),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _picked.add(id);
-                            } else {
-                              _picked.remove(id);
-                            }
-                          }),
-                        ),
-                    ],
+                  // Only the visible checkboxes are built.
+                  child: ListView.builder(
+                    itemCount: chapters.length,
+                    itemBuilder: (context, index) {
+                      final (id, number) = chapters[index];
+                      return CheckboxListTile(
+                        dense: true,
+                        value: _picked.contains(id),
+                        title: Text(formatChapterNumber(number)),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            _picked.add(id);
+                          } else {
+                            _picked.remove(id);
+                          }
+                        }),
+                      );
+                    },
                   ),
                 ),
                 Padding(
