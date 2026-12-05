@@ -515,6 +515,11 @@ class BrowseController extends StateNotifier<BrowseState> {
   /// the indicator up and, with [_paging], blocks a parallel page; the
   /// screen's post-frame settle step resumes paging once this is done.
   Future<void> _judgeLoadedNow() async {
+    // Nothing to judge: this runs after EVERY page (see
+    // [_enrichInBackground]) and would otherwise raise `filling`, return
+    // at once inside [_judgeLoaded], and lower it again — two full-list
+    // emissions and a flash of the 2 px strip per page.
+    if (!state.filters.needsDetail) return;
     if (_paging || _replaceInFlight != null || !mounted) return;
     _paging = true;
     state = state.copyWith(filling: true);

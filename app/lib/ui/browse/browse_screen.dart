@@ -42,6 +42,21 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
 
   final _scroll = ScrollController();
 
+  /// `sourceId|url` of each row's primary member — a stable identity that
+  /// survives a re-sort. A repeated key (one source returned the same
+  /// title at two URLs) gets '#1', '#2', …: duplicate keys crash the list.
+  static List<Key> _buildRowKeys(List<SearchGroup> visible) {
+    final seen = <String, int>{};
+    final keys = <Key>[];
+    for (final g in visible) {
+      final base = '${g.primary.sourceId}|${g.primary.url}';
+      final n = seen[base] ?? 0;
+      seen[base] = n + 1;
+      keys.add(ValueKey(n == 0 ? base : '$base#$n'));
+    }
+    return keys;
+  }
+
   BrowseController get _controller =>
       ref.read(browseControllerProviderFor(widget.scope).notifier);
 
@@ -147,6 +162,20 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       // Bookstore feed: undated cards sort inside their own round.
       undatedFollowNeighbours: controller.fairUndated,
     );
+    // This build's row keys and Key → index map, built on first use: the
+    // item builder needs the keys for every visible row, the child-index
+    // lookup only exists for a reorder. A plain rebuild that moves nothing
+    // never pays for the map.
+    List<Key>? rowKeys;
+    Map<Key, int>? rowIndex;
+    List<Key> keysFor() => rowKeys ??= _buildRowKeys(visible);
+    Map<Key, int> indexFor() {
+      final keys = keysFor();
+      return rowIndex ??= {
+        for (var i = 0; i < keys.length; i++) keys[i]: i,
+      };
+    }
+
     // Cover → detail flight (CoverHero): a tag may exist once per route,
     // and two cards can enrich to the same series row — so only the FIRST
     // card of each materialized series carries it.
@@ -315,9 +344,14 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                     child: ListView.builder(
                       controller: _scroll,
                       itemCount: visible.length,
+                      // A moved row keeps its element (and its loaded
+                      // cover) instead of being rebuilt in place for the
+                      // new index's series.
+                      findChildIndexCallback: (key) => indexFor()[key],
                       itemBuilder: (context, i) {
                         final isLast = i == visible.length - 1;
                         return Column(
+                          key: keysFor()[i],
                           children: [
                             ResultCard(
                               group: visible[i],
