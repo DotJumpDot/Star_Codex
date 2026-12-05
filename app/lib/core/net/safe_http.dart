@@ -23,10 +23,18 @@ typedef SafeHttpDelay = Future<void> Function(Duration d);
 /// keys, repeated headers comma-joined). Only [SafeHttp.getHtmlPage]
 /// returns it.
 class SafeHtmlPage {
-  SafeHtmlPage({required this.body, required this.headers});
+  SafeHtmlPage({required this.body, required this.headers, this.uri});
 
   final String body;
   final Map<String, String> headers;
+
+  /// Where the request ENDED after redirects: a lane that follows them
+  /// itself (the WebView) reports it in the `x-final-url` header, every
+  /// other lane leaves the last hop to [SafeHttp]. A search that lands
+  /// somewhere else was not answered (nano-manga 301s a no-match search
+  /// to its homepage, 2026-12-06) — adapters compare this with the URL
+  /// they asked for.
+  final Uri? uri;
 }
 
 /// The ONLY network door in the app (Plan/04 §2 — hard security rule).
@@ -166,11 +174,18 @@ class SafeHttp {
   /// generation, not before the fetch).
   Future<SafeHtmlPage> getHtmlPage(Uri uri, {String? referer}) async {
     final hop = await _loopFull(uri, referer: referer);
+    // A lane that followed the redirects itself says so through this
+    // header (`Uri.tryParse('')` is an EMPTY Uri, not null — check first).
+    final laneUrl = hop.headers['x-final-url'];
+    final finalUri = laneUrl == null || laneUrl.isEmpty
+        ? hop.uri
+        : (Uri.tryParse(laneUrl) ?? hop.uri);
     // UTF-8 — the sites are UTF-8; Latin-1 here would mojibake all Thai
     // text (titles, tags, chapter labels, dates).
     return SafeHtmlPage(
       body: utf8.decode(hop.bytes, allowMalformed: true),
       headers: hop.headers,
+      uri: finalUri,
     );
   }
 
@@ -211,7 +226,8 @@ class SafeHttp {
     return (await _loopFull(uri, referer: referer)).bytes;
   }
 
-  Future<({Uint8List bytes, Map<String, String> headers})> _loopFull(Uri uri,
+  Future<({Uint8List bytes, Map<String, String> headers, Uri uri})> _loopFull(
+      Uri uri,
       {String? referer, String method = 'GET', Object? data, String? contentType}) async {
     // An EMPTY referer string never reaches the wire as a bare
     // `Referer:` header: 1668manga's page CDN (img.168toon.com) 403s
@@ -246,6 +262,7 @@ class SafeHttp {
           for (final e in response.headers.map.entries)
             if (e.value.isNotEmpty) e.key.toLowerCase(): e.value.join(', '),
         },
+        uri: current,
       );
     }
     throw NetException('too many redirects', uri: uri);

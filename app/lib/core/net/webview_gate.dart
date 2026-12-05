@@ -343,10 +343,26 @@ class WebviewGate {
     if (html is! String || html.isEmpty) {
       throw NetException('webview returned no document', uri: uri);
     }
+    // The WebView follows redirects itself — report where it landed so a
+    // caller can tell an answered request from one the site sent
+    // elsewhere (`SafeHtmlPage.uri`; nano-manga 301s a no-match search to
+    // its homepage, 2026-12-06). Best-effort: without it the hop URL the
+    // lane was given stays the answer.
+    String? finalUrl;
+    try {
+      final url =
+          await _controller!.evaluateJavascript(source: 'location.href');
+      if (url is String && url.isNotEmpty) finalUrl = url;
+    } catch (_) {
+      // location is unreadable on about:blank-style documents — fine.
+    }
     return LaneResponse(
       status: 200,
       body: utf8.encode(html),
-      headers: {'content-type': 'text/html; charset=utf-8'},
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'x-final-url': ?finalUrl,
+      },
     );
   }
 

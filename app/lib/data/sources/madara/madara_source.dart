@@ -132,20 +132,41 @@ class MadaraSource implements Source {
         detail: 'search endpoint blocked (Cloudflare) — use latest()',
       );
     }
-    return _parseTiles(
-      Uri.parse('$baseUrl/').replace(
-        queryParameters: {
-          's': query,
-          'post_type': 'wp-manga',
-          if (page > 1) 'page': '$page',
-        },
-      ),
+    final uri = Uri.parse('$baseUrl/').replace(
+      queryParameters: {
+        's': query,
+        'post_type': 'wp-manga',
+        if (page > 1) 'page': '$page',
+      },
     );
+    final body = await _fetchPage(uri);
+    // Redirect guard (user report 2026-12-06: a search "still shows the
+    // normal feed"). nano-manga answers a search with no match with a 301
+    // to its homepage; following it turned the site's latest grid into
+    // "results". A site that sends the search off its `?s=` URL has no
+    // answer for it — that is an empty result, never the feed.
+    final finalUrl = body.uri;
+    if (finalUrl != null && !finalUrl.queryParameters.containsKey('s')) {
+      return const [];
+    }
+    if (config.classicLayout) {
+      // Search rows ONLY — `.page-item-detail` is the archive/homepage
+      // grid, which must never pass for a search hit.
+      final rows = parseClassicSearchRows(body.body);
+      if (_looksLikeCloudflare(body.body) && rows.isEmpty) {
+        throw SourceException.cloudflare(id);
+      }
+      return rows;
+    }
+    return _parseTilesBody(body.body);
   }
 
-  Future<List<SourceSeries>> _parseTiles(Uri uri) async {
-    final body = await _fetch(uri);
-    final doc = html_parser.parse(body);
+  Future<List<SourceSeries>> _parseTiles(Uri uri) async =>
+      _parseTilesBody(await _fetch(uri));
+
+  /// Feed/archive tiles for either layout (search has its own entry point
+  /// in [search] — it must never read the archive rows).
+  List<SourceSeries> _parseTilesBody(String body) {
     if (config.classicLayout) {
       final rows = parseClassicRows(body);
       if (_looksLikeCloudflare(body) && rows.isEmpty) {
@@ -153,6 +174,7 @@ class MadaraSource implements Source {
       }
       return rows;
     }
+    final doc = html_parser.parse(body);
     final tiles = doc.querySelectorAll('.listupd .bsx');
     if (tiles.isEmpty) {
       // A challenge page instead of content → Cloudflare (04 §3).
@@ -187,22 +209,36 @@ class MadaraSource implements Source {
         .toList();
   }
 
-  /// CLASSIC Madara rows (doujin-lc, config.classicLayout): search rows
-  /// are `.row.c-tabs-item__content`; archive rows are
-  /// `.page-item-detail` inside one big-thumbnail listing panel (the
-  /// panel itself carries a stray `.c-tabs-item` wrapper — never select
-  /// THAT, it matches the whole page). Never nested in each other;
-  /// deduped by URL just in case (probed 2026-10-19).
+  /// CLASSIC Madara SEARCH rows only (`.c-tabs-item__content`). Search must
+  /// never take `.page-item-detail`: those are archive/homepage rows, and
+  /// nano-manga 301s a no-match search to its homepage — the shared parser
+  /// returned the site's latest grid as "results" (user report 2026-12-06).
   @visibleForTesting
-  List<SourceSeries> parseClassicRows(String body) {
+  List<SourceSeries> parseClassicSearchRows(String body) =>
+      _classicRowsOrCloudflare(body, '.c-tabs-item__content');
+
+  List<SourceSeries> _classicRowsOrCloudflare(String body, String selector) {
     final doc = html_parser.parse(body);
-    final rows = doc.querySelectorAll(
-      '.page-item-detail, .c-tabs-item__content',
-    );
+    final rows = doc.querySelectorAll(selector);
     if (rows.isEmpty) {
       if (_looksLikeCloudflare(body)) throw SourceException.cloudflare(id);
       return const [];
     }
+    return _classicRows(rows);
+  }
+
+  /// CLASSIC Madara FEED rows (doujin-lc, config.classicLayout): archive
+  /// rows are `.page-item-detail` inside one big-thumbnail listing panel
+  /// (the panel itself carries a stray `.c-tabs-item` wrapper — never
+  /// select THAT, it matches the whole page). Never nested in each other;
+  /// deduped by URL just in case (probed 2026-10-19).
+  @visibleForTesting
+  List<SourceSeries> parseClassicRows(String body) => _classicRowsOrCloudflare(
+        body,
+        '.page-item-detail, .c-tabs-item__content',
+      );
+
+  List<SourceSeries> _classicRows(Iterable<html_dom.Element> rows) {
     final seen = <String>{};
     final out = <SourceSeries>[];
     for (final row in rows) {
