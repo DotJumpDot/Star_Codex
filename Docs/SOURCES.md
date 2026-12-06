@@ -24,7 +24,7 @@ main feed and vice versa.
 | up-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | 2026-10-24: search rides the WAF ladder (was 403 pre-ladder) |
 | dark-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | 2026-10-23: whole site behind the challenge — the WAF ladder's webview tier auto-solves it; 2026-10-24: search re-enabled on the same clearance |
 | fin-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | archive order drifts A–Z; 2026-10-23: WPFC lazy covers (data-wpfc-original-src) |
-| bully-manga.com | main | custom static | ❌ **dead** | ❌ | ❌ | 2026-12-06: the site was rebuilt (Next.js, `card__…` markup) — every `.mc-*` selector counts 0 (0 tiles, 0 search hits, verified live); adapter rewrite pending |
+| bully-manga.com | main | custom (Next.js) | ✅ | ✅ (`/genres/all` + paging, relative stamps) | ✅ | rebuilt on Next.js (seen 2026-12-06); adapter rewritten — see the bully section |
 | nekopost.net | main | JSON API | ✅ | n/a (API) | ✅ | the only novel carrier |
 | nano-manga.com | main | Madara (classic) | ✅ | ✅ | ✅ | added 2026-10-28; 2026-12-06: 301s a no-match search to its homepage — a redirected search is treated as empty |
 | oremanga.net | main | custom (Next.js) | ✅ | ✅ (`/latest` + paging, absolute stamps) | ✅ JSON API | rebuilt on Next.js (seen 2026-12-06); adapter rewritten in `e2a8d8e` — see the oremanga section |
@@ -125,25 +125,46 @@ old.
 
 ### bully-manga.com — `app/lib/data/sources/bully/`
 
-Not WordPress. A static server-rendered site:
+Rebuilt on Next.js App Router (probed live 2026-12-06; the old static
+engine's `.mc-*`/`.sh-*` selectors and `IMAGE_MAP` count 0). Parsers live in
+`bully_parse.dart`:
 
-- listing: `/genres/all[/<page>]` — `div.mc-card` tiles (`a.mc-img-wrap`
-  href = series `/slug`, `img.mc-img` alt = title, `data-src` = the real
-  cover behind a placeholder `src`, `.mc-badge img` = the type icon,
-  first `.mc-ep-num` = the latest-chapter hint). 39 pages of real
-  content.
-- search: `/search?keyword=<q>&page=<n>` — same cards, but the index
-  also returns chapter pages (`<slug>-epNNNN`), which are filtered out.
-- detail: JSON-LD `ComicSeries` (name/description/image), `a.sh-genre`
-  Thai tags, `span.sh-badge-status` ("On Going"), and the full chapter
-  list as `a.sh-ep` rows (`data-title` = number, `.sh-ep-label` = title,
-  `.sh-ep-date` = relative Thai stamp). The absolute last update is in
-  the `อัปเดต` meta pill.
-- pages: the chapter page embeds `const IMAGE_MAP = [...]`.
+- feed: `/genres/all`, page N `/genres/all/<N>`. **Never use `?page=`** —
+  it serves page 1 again. ~20 tiles per page, the site's own update order
+  (no popularity ordering).
+- cards: `article.card[data-slug]` — `div.card__cover img` (`data-src` on
+  lazy cards, `src` is `/static/images/default-cover.webp`; `.avif`
+  candidates are skipped), `h3.card__title a` = title + `/<slug>`,
+  `p.card__meta` = type + country ("มังงะเกาหลี", "มังงะจีน", "มังงะ ·
+  ต่อสู้"), `.cc--flag[aria-label]` = country, `span.card__ch.num` = latest
+  chapter hint ("ตอน 27"), `div.card__eps a.card__go` = newest chapters
+  (`b.num` + relative `<span>` "วันนี้"/"5 วัน"). No 18+ badge was seen on
+  probed pages; a card carrying one is still marked `isAdult`.
+- search: `/search?keyword=<q>&page=<N>` — server-rendered cards, same
+  markup. Results are series only (chapter-shaped hrefs are skipped
+  defensively).
+- detail: `/<slug>` — `h1.d-title` has a `span.d-title__pre` prefix
+  ("มังงะ เรื่อง ") to strip, `a.status.d-type` = type (href
+  `/genres/<Term>`), `a.chip` = genre tags, `p.d-sum` = synopsis (literal
+  `**` bold markers are stripped), `.d-cover img` = cover, `dl.d-stats` =
+  rating / total chapters / views / absolute `<time>`. The chapter panel is
+  a **server-rendered window** (~20 newest rows); the page's own total
+  ("ตอนทั้งหมด" / `small.num` "1,200 ตอน") fills the rest by the permanent
+  `/<slug>-ep<N>` URL pattern (4-digit zero padding, `ep0001`). No status
+  field is rendered, so `status` stays null.
+- genres: `/genres/<Term>[/<N>]`; the menu is the facet nav's
+  `a[href="/genres/<Term>"]` links (`all` is the feed, not a genre).
+- pages: the ordered list lives in the RSC flight payload — join the
+  `self.__next_f.push([1,"…"])` chunks and read `"images":["/img/backcat/
+  <slug>-ep<N>_<page>.jpg", …]`. The rendered `<img class="pg">` tags are
+  placeholders pointing at `/static/brand/bully-logo-512.webp` and must
+  never reach the reader. Paths are permanent (no signature/expiry).
+- stored chapter URLs from the old site already match `/<slug>-ep<N>`, so
+  there is no rewrite shim.
 
-**Open:** the feed order still differs from the site's, because this
-engine has no ts-style grid to read. It needs its own grid port — that
-would ride a v1.3.1.
+**Open:** the feed's relative labels ("วันนี้", "N วัน") are anchored at
+fetch time — a browse age chip can drift if the feed is cached, same
+approximation as the old adapter (`recentStamps` is a hint only).
 
 ### nekopost.net — `app/lib/data/sources/nekopost/`
 

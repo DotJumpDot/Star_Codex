@@ -1,138 +1,222 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:star_codex/data/sources/bully/bully_source.dart';
 
-/// Bully Manga adapter parsers against fixtures trimmed from the LIVE
-/// pages (probed 2026-10-18 — the site is a custom static engine, not
-/// WordPress/ts, so every selector here is site-specific).
+/// Bully Manga adapter parsers against fixtures trimmed from the LIVE pages
+/// (probed 2026-12-06 — the site was rebuilt on Next.js; the old `.mc-*`
+/// theme's selectors all count 0).
 Future<void> main() async {
   final dir = '${Directory.current.path}\\test\\fixtures';
-  final listing =
-      await File('$dir\\bully_listing.html').readAsString(encoding: utf8);
-  final series =
-      await File('$dir\\bully_series.html').readAsString(encoding: utf8);
-  final chapter =
-      await File('$dir\\bully_chapter.html').readAsString(encoding: utf8);
+  final feed = await File('$dir\\bully_v2_feed.html').readAsString();
+  final search = await File('$dir\\bully_v2_search.html').readAsString();
+  final series = await File('$dir\\bully_v2_series.html').readAsString();
+  final chapter = await File('$dir\\bully_v2_chapter.html').readAsString();
 
-  group('parseBullyListing', () {
-    test('cards: url/title/cover-from-data-src/type/chapter-hint', () {
-      final items = parseBullyListing(listing, 'https://bully-manga.com');
-      expect(items, isNotEmpty);
+  // Fixed anchor so the relative labels ("วันนี้", "5 วัน") assert exactly.
+  final now = DateTime(2026, 12, 6, 12).millisecondsSinceEpoch;
+  const day = 86400000; // one day in ms
+
+  group('parseBullyCards', () {
+    test('feed cards: title/url/cover/type/chapter hint/date', () {
+      final items = parseBullyCards(feed, nowMs: now);
+      expect(items.length, 6);
       final first = items.first;
-      // Series URL is absolute from the relative /slug href.
       expect(first.url,
-          'https://bully-manga.com/sovereign-infinite-clones');
+          'https://bully-manga.com/the-necromancer-who-spares-no-expense');
       expect(first.title,
-          contains('Sovereign of the Infinite Clones'));
-      // Real cover rides in data-src (src is the default placeholder).
-      expect(first.coverUrl,
-          'https://bully-manga.com/img/facecat/sovereign-infinite-clones-cover.jpg');
-      expect(first.type, 'manhwa');
-      // "ตอน 101" badge → chapter count hint.
-      expect(first.chapterCountHint, 101);
+          contains('The Necromancer Who Spares No Expense'));
+      expect(
+        first.coverUrl,
+        'https://bully-manga.com/img/facecat/'
+        'the-necromancer-who-spares-no-expense-cover.jpg',
+      );
+      expect(first.type, 'manhwa'); // "มังงะเกาหลี"
+      expect(first.chapterCountHint, 27); // "ตอน 27"
+      expect(first.lastUpdatedMs, now); // "วันนี้"
     });
 
-    test('data:-placeholder covers never leak through', () {
-      final items = parseBullyListing(listing, 'https://bully-manga.com');
-      for (final s in items) {
-        expect(s.coverUrl == null || !s.coverUrl!.contains('data:'), isTrue);
-      }
+    test('lazy covers: data-src wins; AVIF data-src falls back to src', () {
+      final byUrl = {
+        for (final s in parseBullyCards(feed, nowMs: now)) s.url: s,
+      };
+      expect(
+        byUrl['https://bully-manga.com/the-academy-survival']!.coverUrl,
+        'https://bully-manga.com/img/facecat/the-academy-survival-cover.jpg',
+      );
+      // Flutter's engine has no AVIF decoder: the lazy AVIF cover must not
+      // leak through; the placeholder src renders instead.
+      expect(
+        byUrl['https://bully-manga.com/investors-who-see-the-future']!.coverUrl,
+        'https://bully-manga.com/static/images/default-cover.webp',
+      );
     });
 
-    test('AVIF cover candidates are skipped — src fallback wins', () {
-      // Flutter's engine has no AVIF decoder; such covers can never render.
-      const avif = '<div class="mc-card">'
-          '<a href="/x-avif" class="mc-img-wrap">'
-          '<img src="/static/images/default-cover.webp" '
-          'data-src="/img/facecat/x-avif-cover.avif" '
-          'alt="X Avif Series" class="mc-img lazy">'
-          '</a></div>';
-      final items = parseBullyListing(avif, 'https://bully-manga.com');
-      expect(items.single.coverUrl,
-          'https://bully-manga.com/static/images/default-cover.webp');
+    test('meta variants map to manhwa/manhua/manga', () {
+      final byUrl = {
+        for (final s in parseBullyCards(feed, nowMs: now)) s.url: s,
+      };
+      expect(
+          byUrl['https://bully-manga.com/my-golden-traits-can-evolve-infinitely']!
+              .type,
+          'manhua'); // "มังงะจีน"
+      expect(
+          byUrl['https://bully-manga.com/barbarians-fantasy-world']!.type,
+          'manga'); // "มังงะ · ผจญภัย"
+      expect(
+          byUrl['https://bully-manga.com/the-academy-survival']!.type,
+          'manhwa'); // "มังงะเกาหลี · ต่อสู้"
     });
 
-    test('a non-http card href is skipped, never crashes the listing',
-        () {
-      // Dart's Uri.resolve is lenient with broken percent-escapes, so the
-      // real guard is the scheme check (javascript:, data:, …).
-      const bad = '<div class="mc-card">'
-          '<a href="/ok-series" class="mc-img-wrap">'
-          '<img alt="Ok Series" data-src="/img/facecat/ok-cover.jpg" class="mc-img lazy">'
-          '</a></div>'
-          '<div class="mc-card">'
-          '<a href="javascript:alert(1)" class="mc-img-wrap">'
-          '<img alt="Bad Series" class="mc-img lazy">'
-          '</a></div>';
-      final items = parseBullyListing(bad, 'https://bully-manga.com');
+    test('bare relative stamps anchor N days back', () {
+      final byUrl = {
+        for (final s in parseBullyCards(feed, nowMs: now)) s.url: s,
+      };
+      // Overlord's newest row reads "1 วัน"; the old site said "1 วันที่แล้ว".
+      expect(byUrl['https://bully-manga.com/overlord-of-insects']!
+          .lastUpdatedMs, now - day);
+    });
+
+    test('search page renders the same card markup', () {
+      final items = parseBullyCards(search, nowMs: now);
       expect(items.length, 1);
-      expect(items.first.title, 'Ok Series');
-      expect(items.first.url, 'https://bully-manga.com/ok-series');
+      expect(items.single.url, 'https://bully-manga.com/one-piece');
+      expect(items.single.title, 'One Piece วันพีช');
+      expect(items.single.type, 'manga');
+      expect(items.single.chapterCountHint, 1200);
+      expect(items.single.lastUpdatedMs, now - 5 * day); // "5 วัน"
+    });
+
+    test('chapter-shaped card links are skipped', () {
+      const html = '<article class="card" data-slug="x">'
+          '<h3 class="card__title"><a href="/x-ep0012">X ตอนที่ 12</a></h3>'
+          '</article>';
+      expect(parseBullyCards(html), isEmpty);
+    });
+
+    test('a non-http card href is skipped, never crashes the listing', () {
+      const html = '<article class="card">'
+          '<h3 class="card__title"><a href="/ok-series">Ok Series</a></h3>'
+          '</article>'
+          '<article class="card">'
+          '<h3 class="card__title"><a href="javascript:alert(1)">Bad</a></h3>'
+          '</article>';
+      final items = parseBullyCards(html);
+      expect(items.length, 1);
+      expect(items.single.title, 'Ok Series');
+      expect(items.single.url, 'https://bully-manga.com/ok-series');
+    });
+
+    test('an 18+ badge marks the card adult', () {
+      const html = '<article class="card">'
+          '<h3 class="card__title"><a href="/adult-title">Adult Title</a></h3>'
+          '<span>18+</span></article>';
+      expect(parseBullyCards(html).single.isAdult, isTrue);
     });
   });
 
   group('parseBullyGenres', () {
-    test('nav /genres/<Term> links, "all" excluded, deduped', () {
-      final genres = parseBullyGenres(listing);
+    test('facet nav terms, "all" excluded, deduped', () {
+      final genres = parseBullyGenres(feed);
       final terms = [for (final g in genres) g.term];
-      // The fixture carries the type-group nav; the live page adds the
-      // full Thai genre cloud further down (Action, Drama, …).
-      expect(terms, containsAll(['Manga', 'Manhwa', 'Manhua']));
+      expect(terms.length, 31);
+      expect(terms, containsAll(['Action', 'Manhwa', 'Manhua', 'Dojin']));
       expect(terms, isNot(contains('all')));
       expect(terms.toSet().length, terms.length);
+      expect(genres.first.name, 'ต่อสู้');
     });
   });
 
   group('parseBullyDetail', () {
-    test('JSON-LD title/cover/description + genres/status/type/chapters', () {
+    test('title prefix stripped + type/tags/description/cover', () {
       final d = parseBullyDetail(
-          series, 'https://bully-manga.com/chainsaw-man', 'https://bully-manga.com')!;
-      expect(d.title, 'Chainsaw Man');
-      expect(d.coverUrl,
-          'https://bully-manga.com/img/facecat/chainsaw-man-cover.jpg');
-      // The site embeds literal markdown bold markers — stripped.
-      expect(d.description, isNotNull);
+        series,
+        'https://bully-manga.com/one-piece',
+        nowMs: now,
+      )!;
+      expect(d.title, 'One Piece วันพีช'); // "มังงะ เรื่อง " stripped
+      expect(d.type, 'manga');
+      expect(d.status, isNull); // the rebuilt page shows no status
+      expect(d.tags, containsAll(['ต่อสู้', 'ผจญภัย', 'โศกนาฏกรรม']));
+      expect(d.description, startsWith('One Piece: ผจญภัย'));
       expect(d.description, isNot(contains('**')));
-      expect(d.tags, containsAll(['ต่อสู้', 'ดราม่า', 'แฟนตาซี']));
-      expect(d.status, 'ongoing'); // "On Going" badge
-      expect(d.type, 'manga'); // sh-badge-type "MANGA"
-      // Fixture carries the first two + last two chapter rows; all map to
-      // numeric data-title values and land ascending.
-      expect(d.chapters.length, 4);
+      expect(d.coverUrl, 'https://bully-manga.com/img/facecat/one-piece-cover.jpg');
+    });
+
+    test('server window fills to the site total (1,200 chapters)', () {
+      final d = parseBullyDetail(
+        series,
+        'https://bully-manga.com/one-piece',
+        nowMs: now,
+      )!;
+      expect(d.chapters.length, 1200);
       expect(d.chapters.first.number, 1);
-      expect(d.chapters.last.number, 232);
-      expect(d.chapters.first.url,
-          'https://bully-manga.com/chainsaw-man-ep0001');
-      // Relative Thai stamps ("48 สัปดาห์") resolve to epoch ms.
-      expect(d.chapters.first.uploadedAt, isNotNull);
-      expect(d.chapters.first.uploadedAt! < DateTime.now().millisecondsSinceEpoch,
-          isTrue);
+      expect(d.chapters.last.number, 1200);
+      expect(d.chapters.first.url, 'https://bully-manga.com/one-piece-ep0001');
+      expect(d.chapters.last.url, 'https://bully-manga.com/one-piece-ep1200');
+      expect(d.chapters.last.title, 'ตอนที่ 1200'); // "ล่าสุด" badge stripped
+      expect(d.chapters.last.uploadedAt, now - 5 * day); // "5 วัน"
+      expect(d.chapters.first.uploadedAt, isNull); // synthesized row
+    });
+
+    test('a page without a series title returns null', () {
+      expect(
+        parseBullyDetail('<html><body><p>nothing</p></body></html>',
+            'https://bully-manga.com/nope'),
+        isNull,
+      );
     });
   });
 
-  group('parseBullyImageMap', () {
-    test('chapter page script array → absolute urls in order', () {
-      final urls =
-          parseBullyImageMap(chapter, 'https://bully-manga.com');
-      expect(urls.length, greaterThanOrEqualTo(10));
+  group('parseBullyPages', () {
+    test('flight payload images array, in order, absolutized', () {
+      final urls = parseBullyPages(chapter);
+      expect(urls.length, 17);
       expect(urls.first,
-          'https://bully-manga.com/img/backcat/chainsaw-man-ep0001_1.jpg');
+          'https://bully-manga.com/img/backcat/one-piece-ep1200_1.jpg');
       expect(urls[1],
-          'https://bully-manga.com/img/backcat/chainsaw-man-ep0001_2.jpg');
+          'https://bully-manga.com/img/backcat/one-piece-ep1200_2.jpg');
+      expect(urls.last,
+          'https://bully-manga.com/img/backcat/one-piece-ep1200_17.jpg');
+      // The rendered .pg tags are brand placeholders — never page images.
+      expect(urls.any((u) => u.contains('bully-logo-512')), isFalse);
+    });
+
+    test('a page without the flight payload yields no pages', () {
+      expect(parseBullyPages('<html><body></body></html>'), isEmpty);
     });
   });
 
-  group('parseRelativeThaiDate', () {
-    test('units map to durations; garbage → null', () {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final week = parseRelativeThaiDate('48 สัปดาห์')!;
-      expect(now - week, closeTo(48 * 7 * 86400000, 60000));
-      final day = parseRelativeThaiDate('1 วัน')!;
-      expect(now - day, closeTo(86400000, 60000));
-      expect(parseRelativeThaiDate('ตุลาคม 18, 2026'), isNull);
-      expect(parseRelativeThaiDate(''), isNull);
+  group('parseBullyRecentStamps', () {
+    test('feed rows carry anchored stamps for the browse chips', () {
+      final stamps = parseBullyRecentStamps(feed, nowMs: now);
+      expect(stamps.length, 6);
+      expect(stamps.first.url,
+          'https://bully-manga.com/the-necromancer-who-spares-no-expense');
+      expect(stamps.first.stampMs, now);
+      expect(stamps.every((s) => s.stampMs > 0), isTrue);
+    });
+  });
+
+  group('bullyStampMs', () {
+    test('today/yesterday/bare units resolve; garbage is null', () {
+      expect(bullyStampMs('วันนี้', nowMs: now), now);
+      expect(bullyStampMs('เมื่อวาน', nowMs: now), now - day);
+      expect(bullyStampMs('5 วัน', nowMs: now), now - 5 * day);
+      expect(bullyStampMs('1 สัปดาห์', nowMs: now), now - 7 * day);
+      expect(bullyStampMs('ตุลาคม 18, 2026', nowMs: now), isNull);
+      expect(bullyStampMs('', nowMs: now), isNull);
+    });
+  });
+
+  group('bullyChapterUrl', () {
+    test('stored /<slug>-ep<N> URLs are requested as-is', () {
+      // The old site already used this shape, so stored rows resolve with
+      // no rewrite shim.
+      expect(bullyChapterUrl('https://bully-manga.com/one-piece-ep1200'),
+          'https://bully-manga.com/one-piece-ep1200');
+      expect(bullyChapterUrl('https://bully-manga.com/chainsaw-man-ep0001'),
+          'https://bully-manga.com/chainsaw-man-ep0001');
     });
   });
 }
