@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../core/utils/title_match.dart';
 import '../../core/utils/title_norm.dart';
+import '../../core/foreground_guard.dart';
 import '../dao/chapters_dao.dart';
 import '../dao/feed_anchor_dao.dart';
 import '../dao/library_dao.dart';
@@ -40,6 +41,7 @@ class BrowseRepo {
     required this.seriesRepo,
     this.pipeline,
     this.feedAnchors,
+    this.guard,
   });
 
   final List<Source> sources;
@@ -56,6 +58,10 @@ class BrowseRepo {
   /// Null in unit tests that don't exercise sticky feed time anchors
   /// (db v10) — [latest] then keeps the raw adapter stamps.
   final FeedAnchorDao? feedAnchors;
+
+  /// Background passes park between cards while a reader is on screen
+  /// (2026-12-06 — see [ForegroundGuard]). Null in unit tests.
+  final ForegroundGuard? guard;
 
   Source? sourceById(String id) {
     for (final s in sources) {
@@ -494,6 +500,11 @@ class BrowseRepo {
       var next = 0;
       Future<void> worker() async {
         while (true) {
+          // A reader on screen parks this pass between cards: every card
+          // is a page fetch + a UI-isolate parse (ForegroundGuard,
+          // 2026-12-06). Checked BEFORE a card is taken, and the take is
+          // synchronous with the check, so two workers never split one.
+          await guard?.waitForBackground();
           if (next >= pending.length) return;
           final rec = pending[next++];
           final g = rec.group;

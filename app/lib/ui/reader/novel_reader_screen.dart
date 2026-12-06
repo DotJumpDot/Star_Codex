@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/foreground_guard.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
@@ -125,9 +126,15 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
     );
   }
 
+  /// Background sweeps park while this reader is on screen
+  /// ([ForegroundGuard], 2026-12-06). Read once here — `ref` must not be
+  /// touched in dispose.
+  late final ForegroundGuard _guard = ref.read(foregroundGuardProvider);
+
   @override
   void initState() {
     super.initState();
+    _guard.enter();
     // The novel reader shows the system bars on purpose (unlike the
     // webtoon/paged readers) — say so EXPLICITLY: a webtoon↔novel mode
     // flip replaces this route while the old screen's bars were hidden,
@@ -414,6 +421,7 @@ class _NovelReaderScreenState extends ConsumerState<NovelReaderScreen> {
 
   @override
   void dispose() {
+    _guard.exit();
     _scroll.dispose();
     _startedTimer?.cancel();
     // The novel reader never enables the wakelock itself, but a

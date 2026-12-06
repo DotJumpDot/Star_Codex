@@ -1,3 +1,4 @@
+import '../../core/foreground_guard.dart';
 import '../../core/utils/title_match.dart';
 import '../../core/utils/title_norm.dart';
 import '../dao/chapters_dao.dart';
@@ -222,6 +223,7 @@ class SeriesRepo {
     required this.downloadsDao,
     required this.settingsDao,
     this.pipeline,
+    this.guard,
   });
 
   final List<Source> sources;
@@ -234,6 +236,10 @@ class SeriesRepo {
 
   /// Null in unit tests that don't exercise cover downloads.
   final ImagePipeline? pipeline;
+
+  /// The cross-site probe waits between sites while a reader is on
+  /// screen (ForegroundGuard, 2026-12-06). Null in unit tests.
+  final ForegroundGuard? guard;
 
   Source? sourceById(String id) {
     for (final s in sources) {
@@ -544,6 +550,9 @@ class SeriesRepo {
     var added = false;
     for (final other in sources) {
       if (linkedIds.contains(other.id)) continue;
+      // One site's probe is up to three search pages, each parsed on the
+      // UI isolate — a reader on screen parks the walk between sites.
+      await guard?.waitForBackground();
       var linked = false;
       for (final q in queries.take(3)) {
         try {

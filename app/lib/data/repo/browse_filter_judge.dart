@@ -61,6 +61,9 @@ extension BrowseRepoFilterJudge on BrowseRepo {
 
     Future<void> worker() async {
       while (true) {
+        // A reader on screen parks the pass between cards (ForegroundGuard,
+        // 2026-12-06) — same placement rule as the backfill's workers.
+        await guard?.waitForBackground();
         final g = take();
         if (g == null) return;
         try {

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/foreground_guard.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/providers.dart';
 import 'reader_actions.dart';
@@ -113,6 +114,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// assert; the delayed re-application wins whatever raced.
   Timer? _reassertTimer;
 
+  /// Background sweeps park while this reader is on screen
+  /// ([ForegroundGuard], 2026-12-06). Read once here — `ref` must not be
+  /// touched in dispose.
+  late final ForegroundGuard _guard = ref.read(foregroundGuardProvider);
+
   final _scroll = ScrollController();
 
   /// In-flight page futures for THIS chapter. Without the memo, the
@@ -215,6 +221,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void initState() {
     super.initState();
+    _guard.enter();
     _crop = ReaderCrop.decode(
       ref.read(settingsProvider).get('reader_crop_ch${widget.chapter.id}', ''),
     );
@@ -853,6 +860,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   void dispose() {
+    _guard.exit();
     _scroll.dispose();
     _startedTimer?.cancel();
     _reassertTimer?.cancel();

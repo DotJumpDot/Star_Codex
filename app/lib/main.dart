@@ -71,13 +71,20 @@ Future<void> main() async {
     sourcesProvider.overrideWith((ref) => SourcesController(sources)),
     unmeteredCheckProvider.overrideWithValue(isUnmeteredNow),
   ]);
+  // Both startup jobs wait for a reader to close first (ForegroundGuard,
+  // 2026-12-06): they fire exactly when a user who went straight into a
+  // chapter is reading, and their page fetches — each parsed on the UI
+  // isolate — were the reported 1–5 minute lag window. Nothing is
+  // skipped; the work lands after the reader closes.
+  final guard = container.read(foregroundGuardProvider);
   // Cache janitor 30 s after app start (Plan/03 §LRU): startup pass
   // includes integrity (orphan/missing-file cleanup + doc-13 download
   // demotion), later runs are LRU-only. The integrity pass stats every
   // blob and does a DB lookup per file — off the first 30 s, while the
   // first feed and its covers own the UI thread's attention.
   // Scheduled here (not in a widget) so tests never inherit a timer.
-  Timer(const Duration(seconds: 30), () {
+  Timer(const Duration(seconds: 30), () async {
+    await guard.waitForBackground();
     container.read(cacheJanitorProvider).runNow(withIntegrity: true);
   });
   // Downloads worker: 1 s tick while the app runs (doc 13 §A — v1 has no
@@ -87,8 +94,10 @@ Future<void> main() async {
   // per-link detail fetches share the per-host limiters with feed pages
   // and cover thumbnails, so the first feed gets the gate to itself.
   // Through the controller (not the repo) so the bell reloads when the
-  // check lands; check() swallows its own errors.
-  Timer(const Duration(seconds: 45), () {
+  // check lands; check() swallows its own errors. Waiting BEFORE check()
+  // keeps the bell out of its "checking" state while the job is parked.
+  Timer(const Duration(seconds: 45), () async {
+    await guard.waitForBackground();
     unawaited(container.read(updatesControllerProvider.notifier).check());
   });
   runApp(UncontrolledProviderScope(

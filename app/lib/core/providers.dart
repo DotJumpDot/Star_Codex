@@ -23,6 +23,7 @@ import '../data/sources/source_api.dart';
 import '../data/storage/blob_store.dart';
 import '../data/storage/cache_janitor.dart';
 import '../data/storage/image_pipeline.dart';
+import 'foreground_guard.dart';
 import 'net/cronet_lane.dart';
 import 'net/rate_limiter.dart';
 import 'net/safe_http.dart';
@@ -53,6 +54,12 @@ final downloadsDaoProvider =
 final historyDaoProvider = Provider((ref) => HistoryDao(ref.watch(dbProvider)));
 final feedAnchorDaoProvider =
     Provider((ref) => FeedAnchorDao(ref.watch(dbProvider)));
+
+/// Background work yields while a reader is on screen (2026-12-06). One
+/// instance per container: the readers raise it, the browse backfill, the
+/// cross-site probe, the update sweep and the two startup jobs wait on it.
+final foregroundGuardProvider =
+    Provider<ForegroundGuard>((ref) => ForegroundGuard());
 
 /// Mutable holder so Settings can enable/disable/reorder sources at
 /// runtime (doc 14 DoD: a disabled source leaves browse/search/fallback
@@ -117,6 +124,7 @@ final seriesRepoProvider = Provider((ref) => SeriesRepo(
       downloadsDao: ref.watch(downloadsDaoProvider),
       settingsDao: ref.watch(settingsDaoProvider),
       pipeline: ref.watch(imagePipelineProvider),
+      guard: ref.watch(foregroundGuardProvider),
     ));
 
 /// Browse orchestration (Plan/07): source adapters → normalize → group.
@@ -130,6 +138,7 @@ final browseRepoProvider = Provider((ref) => BrowseRepo(
       pipeline: ref.watch(imagePipelineProvider),
       seriesRepo: ref.watch(seriesRepoProvider),
       feedAnchors: ref.watch(feedAnchorDaoProvider),
+      guard: ref.watch(foregroundGuardProvider),
     ));
 
 /// Active tab index — shared so detail screens can jump to Browse
@@ -198,6 +207,7 @@ final updatesRepoProvider = Provider((ref) => UpdatesRepo(
       chaptersDao: ref.watch(chaptersDaoProvider),
       libraryDao: ref.watch(libraryDaoProvider),
       settingsDao: ref.watch(settingsDaoProvider),
+      guard: ref.watch(foregroundGuardProvider),
     ));
 
 /// Reader orchestration (Plan/10): page lists + source fallback + the

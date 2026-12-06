@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/foreground_guard.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
 import '../../data/repo/browse_filter_judge.dart';
@@ -131,6 +132,7 @@ class BrowseController extends StateNotifier<BrowseState> {
     this.onFeedPopularChanged,
     bool Function()? hideYaoiResolver,
     this.fairUndated = false,
+    this.guard,
   }) : _hideYaoiResolver = hideYaoiResolver ?? _neverHide,
        super(
          BrowseState(
@@ -163,6 +165,10 @@ class BrowseController extends StateNotifier<BrowseState> {
   /// section since 2026-10-21).
   final bool initialFeedPopular;
   final void Function(bool popular)? onFeedPopularChanged;
+
+  /// A reader on screen: the feed neither paints partials nor lands its
+  /// complete page (ForegroundGuard, 2026-12-06). Null in unit tests.
+  final ForegroundGuard? guard;
 
   /// Monotonic fetch sequence — every `_fetch` invalidates all earlier
   /// in-flight ones. Without this, quickly toggling site filters let an
@@ -562,6 +568,13 @@ class BrowseController extends StateNotifier<BrowseState> {
     try {
       final result = await _fetch(page);
       if (seq != _fetchSeq) return; // superseded — a newer fetch owns state
+      // A reader covers the Browse tab: hold the complete page until it
+      // closes. Painting it off-stage rebuilds every card and starts
+      // their cover loads in the middle of a chapter (ForegroundGuard,
+      // 2026-12-06). Partials were dropped for the same reason (see
+      // [_onPartial]); this emission is the one that must still land.
+      await guard?.waitForBackground();
+      if (seq != _fetchSeq) return;
       if (result.groups.isEmpty &&
           result.failures.isNotEmpty &&
           await _offlineFallback(seq)) {
@@ -720,6 +733,11 @@ class BrowseController extends StateNotifier<BrowseState> {
     return (partial) async {
       if (seq != _fetchSeq || !mounted) return;
       if (partial.groups.isEmpty) return;
+      // A reader covers the screen: nothing to paint here, and each
+      // partial rebuilds every card off-stage and starts its cover load
+      // (ForegroundGuard, 2026-12-06). The complete page lands when the
+      // reader closes (see [_replace]).
+      if (guard?.active ?? false) return;
       // Hydrate BEFORE painting the partial (repo awaits this): fast
       // sources' cards then render with their cached intro/date instead
       // of popping it in later — or waiting for the slowest source's
@@ -789,6 +807,7 @@ final browseControllerProvider =
               .read(settingsProvider.notifier)
               .set('browse_feed_popular', popular ? '1' : '0'),
         ),
+        guard: ref.watch(foregroundGuardProvider),
       );
     });
 
@@ -806,6 +825,7 @@ final adultBrowseControllerProvider =
               .read(settingsProvider.notifier)
               .set('browse_feed_popular', popular ? '1' : '0'),
         ),
+        guard: ref.watch(foregroundGuardProvider),
       ),
     );
 
@@ -827,6 +847,7 @@ final mixBrowseControllerProvider =
               .read(settingsProvider.notifier)
               .set('browse_feed_popular', popular ? '1' : '0'),
         ),
+        guard: ref.watch(foregroundGuardProvider),
       ),
     );
 

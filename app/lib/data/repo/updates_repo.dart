@@ -1,3 +1,4 @@
+import '../../core/foreground_guard.dart';
 import '../dao/chapters_dao.dart';
 import '../dao/library_dao.dart';
 import '../dao/series_dao.dart';
@@ -52,6 +53,7 @@ class UpdatesRepo {
     required this.chaptersDao,
     required this.libraryDao,
     required this.settingsDao,
+    this.guard,
   });
 
   final List<Source> sources;
@@ -59,6 +61,12 @@ class UpdatesRepo {
   final ChaptersDao chaptersDao;
   final LibraryDao libraryDao;
   final SettingsDao settingsDao;
+
+  /// The sweep waits between links while a reader is on screen
+  /// (ForegroundGuard, 2026-12-06): each link is a full page fetch + a
+  /// UI-isolate parse, and a library of 40–150 links took 1–5 minutes —
+  /// the window the user reported as laggy reading. Null in unit tests.
+  final ForegroundGuard? guard;
 
   static const refreshAfter = Duration(hours: 6);
   static const _lastRunKey = 'updates_last_run';
@@ -99,6 +107,7 @@ class UpdatesRepo {
       if (!force && now - link.fetchedAt < refreshAfter.inMilliseconds) {
         continue;
       }
+      await guard?.waitForBackground();
       try {
         final detail = await source.detail(link.sourceUrl);
         // This source's stored numbers + dates only — the check used to

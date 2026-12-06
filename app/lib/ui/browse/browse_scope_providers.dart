@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/providers.dart' show browseRepoProvider;
+import '../../core/providers.dart'
+    show browseRepoProvider, foregroundGuardProvider;
 import '../../core/settings_provider.dart';
 import '../../data/sources/source_registry.dart';
 import 'browse_controller.dart';
@@ -45,6 +46,7 @@ BrowseController _scoped(
         ref.read(settingsProvider).getBool('browse_feed_popular', false),
     hideYaoiResolver: hideYaoi,
     fairUndated: fairUndated,
+    guard: ref.watch(foregroundGuardProvider),
     onFeedPopularChanged: (popular) => unawaited(
       ref
           .read(settingsProvider.notifier)
