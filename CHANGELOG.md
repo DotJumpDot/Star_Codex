@@ -2,6 +2,32 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-06 — Fix + performance batch: search, detail intro, oremanga,
+  database, images, lazy lists (unreleased; db v17). FIX: a search on
+  the main feed "still showed the normal feed" — nano-manga answers a
+  search with no match by redirecting to its homepage and the classic
+  parser took the homepage grid for results (dated feed cards sorted
+  above the real hits); search now reads result rows only and treats a
+  redirected search as empty on every theme. FIX: the detail page could
+  not scroll to the chapters when a title carried 30+ category chips —
+  the open intro panel is capped at 35% of the screen and scrolls on its
+  own. FIX: oremanga chapters were unreadable — the site was rebuilt on
+  Next.js and the adapter read the retired theme (0 pages per chapter;
+  only chapters cached before the rewrite opened); new adapter (feed
+  `/latest` + paging, the site's JSON search endpoint, chapter pages from
+  the RSC flight payload — free, unobfuscated pages only — and old
+  chapter URLs rewritten). PERF: image requests get their OWN queue per
+  host with the image rule (pages on unlisted hosts: 4 → 8 starts per
+  3 s; covers never wait behind detail fetches); SQLite WAL + two
+  indexes (db v17; the series-link lookup 0.95 → 0.08 ms per call on
+  20k rows); chapter save reads the stored numbers once (900-chapter
+  update pass 295 → 130 ms); one UPDATE per fetched page; the download
+  snapshot is one query (40.6 → 1.0 ms) and no longer rebuilt after every
+  page; History / Offline lists are lazy (500 rows → 11 built); feed rows
+  keep their cover state across a re-sort and the filter judge no longer
+  emits twice per page. 613 tests green, analyze clean. OPEN:
+  bully-manga's adapter is dead (that site was rebuilt too) and is not
+  yet rewritten.
 - 2026-12-04 — Release: v1.9.2 — version 1.9.2+35. Fix + performance
   release on top of v1.9.1. FIX: Browse load-more under filters (the
   screen drives paging with a bounded auto-fill burst — an empty filtered

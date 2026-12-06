@@ -18,7 +18,8 @@ doujin-lc, miku-doujin, manghaha), a **Webtoon tab** (webtoons.com/th,
 free Originals + Canvas) and a **Bookstore tab** (six Thai coin-shop
 platforms — kairew, readtoon, pengi, duckki, readrealm, chaply: FREE
 chapters only, locked ones are never requested; readaivel excluded, its
-reader is Turnstile-gated). Since db v9/v11/v13/v14/v15/v16 **ALL 27
+reader is Turnstile-gated). Since db v9/v11/v13/v14/v15/v16 (v17 adds two
+indexes + WAL) **ALL 27
 sources ship enabled**: the WAF ladder (dio → cronet → webview,
 PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 `SessionCookies` (2026-12-03) carries an enrolled site's anonymous
@@ -34,6 +35,12 @@ PLAN_NOTES 2026-12-04 (2)) and the six-item performance batch
 built from each site's own recent-updates grid — the site's order and
 its live "x minutes ago" labels, anchored at the page's cache-generation
 time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).
+**Unreleased on `main`: the 2026-12-06 batch** — search redirect guard,
+detail intro cap, oremanga adapter rewritten for its rebuilt Next.js
+site, image requests on their own per-host queue, db v17 + WAL, lazy
+History/Offline lists (PLAN_NOTES 2026-12-06; plan + numbers in
+`Docs/BATCH_PLAN_2026-12-06.md`). **bully-manga's adapter is dead** since
+that site's rebuild (0 tiles, 0 search hits) and awaits its own rewrite.
 
 ## Startup sequence (every session)
 
@@ -141,6 +148,12 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   `scripts\boot-emu-low.bat [ramMB]` instead: guest RAM default 2048,
   QEMU pinned to the top 2 threads + BelowNormal priority, GPU untouched.
   Boot takes 10–20 min in that mode — that is expected, not a hang.
+- **Parallel Deepseek workers share one working tree** (2026-12-06): give
+  each a disjoint file set and run every Flutter command through
+  `scripts\flutter-locked.sh` (a temp-dir lock serializes the compiles):
+  `bash scripts/flutter-locked.sh test test/x_test.dart > out.log 2>&1`.
+  A worker's half-edited file breaks compilation for everyone — retry a
+  failing compile after ~2 minutes before treating it as real.
 - Phone-in-hand remains the judge for performance DoDs (timing, RAM).
 
 ## Patch-tooling gotchas (learned the hard way)
@@ -236,6 +249,12 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   Failed host lookup`). Use a real, resolvable host in test URLs
   (`www.example.com`), never an invented subdomain (cover-repair test,
   2026-12-01).
+- **FakeAsync does not advance `DateTime.now()`** — code that paces itself
+  on the wall clock (the RateLimiter) recomputes the same wait forever
+  under fake timers; it takes a `clockMs` seam the test drives
+  (`rate_limiter_test.dart`). `package:fake_async` is imported directly
+  there (already in the lockfile via flutter_test) with
+  `// ignore: depend_on_referenced_packages`.
 - Warm full suite ≈ 11 s. If a run takes minutes, something is
   hanging — investigate, don't retry blindly.
 - Screencap PNGs render to the agent DOWNSCALED — pixel coords estimated

@@ -1,10 +1,38 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-04 (v1.9.2 released — Browse paging + filter judge
-> + the six-item performance batch). Written originally 2026-10-17 when
+> Last updated 2026-12-06 (2026-12-06 fix + performance batch on `main`,
+> unreleased: search redirect guard, detail intro cap, oremanga adapter
+> for its rebuilt site, per-host image queue, db v17 + WAL, lazy lists —
+> emulator-checked). Written originally 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
+
+- **2026-12-06 batch (UNRELEASED on `main`, db v17, 613 tests, analyze
+  clean).** Three user-reported bugs + four approved perf items, one
+  commit each: `bff5e87` search no longer shows the feed (nano-manga
+  301s a no-match search to its homepage; results-only classic parser +
+  final-URL guard), `0653f63` the detail intro is capped so 30+ tags
+  cannot crowd the chapter list out, `e2a8d8e` oremanga adapter rewritten
+  for the rebuilt Next.js site (the reported series' chapters 8–20 read
+  again), `cc5cca9` image requests get their own per-host queue,
+  `ac7abe8` WAL + two indexes (db v17) + cheaper chapter/page writes,
+  `9451beb` download snapshot in one query, `367fdde` lazy History /
+  Offline lists, `f3b5c18` feed polish. Plan + numbers:
+  `Docs/BATCH_PLAN_2026-12-06.md`; invariants: `PLAN_NOTES.md`
+  2026-12-06; parallel-worker tooling: `scripts/flutter-locked.sh`.
+  Emulator pass 2026-12-06 (main Browse, History, Offline only): feed
+  loads; `manga_reader.db-wal` present; "one piece" returns only
+  matching titles and "zzqqxy" the empty state; the reported oremanga
+  series lists 39 chapters (2–9 synthesized, dateless) and chapter 10
+  renders; a 26-chip intro leaves the chapter list visible;
+  History/Offline render; **no Flutter exceptions in logcat**. Watch:
+  the emulator driver could not scroll the detail chapter list back UP
+  after reaching the bottom (likely a driving artifact — feel-check on
+  the phone). **OPEN: bully-manga's adapter is dead** (that site was
+  rebuilt too — verified live 2026-12-06; awaiting the user's call), and
+  a short search result list still asks every site for search page 2
+  (open question).
 
 - **v1.9.2 (2026-12-04, 570 tests, analyze clean) — RELEASED.** Ships the
   two batches below (Browse paging + filter judge, six-item perf batch).

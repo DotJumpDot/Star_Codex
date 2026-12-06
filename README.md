@@ -163,7 +163,7 @@ See [what changed in v1.9.2](https://github.com/DotJumpDot/Star_Codex/releases/t
 
 - **Flutter 3.47 / Dart** — Material 3, no codegen (plain classes, manual
   Riverpod providers)
-- **SQLite** (sqflite) — append-only migrations, currently v16
+- **SQLite** (sqflite) — append-only migrations, currently v17
 - **Image pipeline** — download → magic-byte validation → SHA-256 dedup →
   WebP q80 recompress (flutter_image_compress) → atomic write; hashing
   and oversized-strip slicing run on background threads/isolates so
@@ -171,7 +171,7 @@ See [what changed in v1.9.2](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **570 tests**, `flutter analyze` clean
+- **613 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 

@@ -2571,3 +2571,100 @@ merge + fonts). 570 tests; bench numbers in the commit bodies and
   enrichment, so the instance alone is not enough. Chip-label widths have
   their own bounded memo. Test: 'intro lines: cached across rebuilds,
   recomputed when the card changes'.
+
+## 2026-12-06 — Search redirect guard, oremanga v2 site, image queue, db v17, lazy lists
+
+The user picked items 2/4/5/6 of the post-v1.9.2 audit and reported three
+bugs. All landed, one commit each: `bff5e87` (search), `0653f63` (detail
+intro), `9451beb` (download snapshot), `ac7abe8` (database), `367fdde`
+(lazy lists), `cc5cca9` (image queue), `f3b5c18` (feed polish), `e2a8d8e`
+(oremanga). 613 tests; plan, live-probe tools and numbers in
+`Docs/BATCH_PLAN_2026-12-06.md`.
+
+- **A redirected search is an empty search.** `SafeHtmlPage.uri` carries
+  the URL a GET ENDED on: the WebView lane follows redirects itself and
+  reports `location.href` through the `x-final-url` header; every other
+  lane leaves the last hop to SafeHttp. `MadaraSource.search()` returns
+  `[]` when the final URL lost its `s` parameter, and for the classic
+  layout it reads `.c-tabs-item__content` rows ONLY — nano-manga 301s a
+  no-match search to its homepage and the shared parser returned the
+  homepage's latest grid as "results" (dated feed cards sorted above the
+  real hits). `.page-item-detail` is FEED markup, never a search hit.
+  `search()` has its own entry point; `_parseTilesBody` keeps the classic
+  branch for the FEED (dropping it once emptied nano's feed — pinned).
+  Tests: `madara_search_test`, `safe_html_page_uri_test`. Live:
+  `tool/search_probe_test.dart` must print `FEED-AS-SEARCH: none`.
+- **oremanga.net is a Next.js App Router site** (rebuilt; seen
+  2026-12-06). Series `/manga/<slug>` (old `/series/<Slug>/` 301s),
+  chapters `/manga/<slug>/chapter-<n>` (old `/<slug>/<n>-<slug>/` 404s —
+  `oremangaLegacyChapterUrl` rewrites rows stored before the rebuild).
+  A chapter page renders only page 1 as `<img data-pg>`; the ordered list
+  is in the RSC flight payload `"pages":[{"index","src","puzzle",…}]`
+  (`oremanga_reader.dart`): `access` must be `free` (a paid chapter
+  throws parse), pages with a `puzzle` are skipped — never requested or
+  decoded. The series page lists only a WINDOW of chapters behind
+  "ดูทั้งหมด N ตอน"; the missing integers up to the largest listed number
+  are synthesized (capped at N). Feed = `/latest` + `/latest/page/N` (24
+  tiles; the homepage shows only the first 12), search = the site's
+  public `GET /api/v1/search?q=&page=N` JSON (`/?s=` returns the homepage
+  now). Fixtures `oremanga_v2_*`; live probe `tool/oremanga_probe_test.dart`
+  (24 tiles / 39 chapters / 52–82 pages). **bully-manga was rebuilt too —
+  its adapter is dead** (`.mc-*` selectors count 0; 0 tiles, 0 search
+  hits, verified live) and awaits its own rewrite.
+- **Images have their own queue per host.** `RateLimiter.acquire(host,
+  image: true)` → gate `img:<host>` with the image rule (4 concurrent /
+  200 ms), so a chapter's pages never wait behind that site's detail
+  fetches. `ImagePipeline` sets `image: true` on `SafeHttp.getBytes` —
+  the app's only binary GET. `_imageHostSuffixes` still upgrades
+  NON-image requests on those hosts; `registerImageHost` is gone — do not
+  reintroduce a host list for images, mark the request. Tests:
+  `rate_limiter_test` (fake time needs the `clockMs` seam — FakeAsync
+  does not advance `DateTime.now()`).
+- **Database v17 + WAL.** WAL is on through the manifest meta-data
+  `com.tekartik.sqflite.wal_enabled` (sqflite_android leaves it off):
+  `manga_reader.db-wal` / `-shm` sit next to the DB — copy the DB only
+  after `am force-stop`. v17 adds `idx_series_sources_link (source_id,
+  source_url)` and `idx_downloads_state (state, priority DESC,
+  created_at ASC)`; the upgrade chains through `continue next15;` (every
+  new `case` must chain the previous one the same way).
+- **Chapter upsert reads each series' stored numbers ONCE.**
+  `ChaptersDao.upsertAll` builds an identity map per (series, source)
+  from one query, falls back to the epsilon query only on an exact miss,
+  and a number inserted inside the loop joins the map. An "exact seek
+  first" variant was measured and dropped: the old query already used the
+  `(series_id, source_id)` index prefix, and the miss-then-fallback made
+  first-time saves slower.
+- **One write per fetched page.** `ChaptersDao.setPageStored` (hash +
+  bytes + dims in one UPDATE); `ReaderRepo.cachedFile` reuses the blob
+  row it already read + `blobs.fileExists`. `BlobStore.write` keeps
+  `flush: true` on purpose — the blob row must never point at data that
+  is not on disk.
+- **Download snapshot.** `DownloadsDao.queueRowsWithDetails()` is ONE
+  joined query in the old state-rank order; `refreshSnapshot` maps it
+  (`_queueRow`). Mid-chapter it is coalesced to one rebuild per second
+  (`_refreshSnapshotThrottled`, real time, no timer); `tick()` rebuilds
+  unconditionally after a chapter, so the final state is never stale.
+  New queue fields go into BOTH the query and `_queueRow`. Hook:
+  `debugSnapshotBuilds`.
+- **Feed rows are keyed** `<sourceId>|<url>` of the primary member
+  (duplicates suffixed `#1`, `#2`) with `findChildIndexCallback`, so a
+  re-sorted row keeps its element and cover state; a row whose primary
+  member changes reloads once. `_judgeLoadedNow` returns before touching
+  state when no filter needs detail pages (it used to emit twice per page
+  and flash the activity strip).
+- **Detail intro is capped** at 35% of the screen height
+  (`_introMaxHeightFraction`) and scrolls inside it — the header is a
+  fixed Column, and an uncapped 30+ tag panel left the chapter list 0 px.
+- **History / Offline lists are lazy.** `HistoryList`
+  (`ui/library/history_list.dart`) is a CustomScrollView + SliverList over
+  flattened header/row items; Offline keeps its fixed rows as
+  SliverToBoxAdapters and builds the ready groups lazily. Off-screen rows
+  are DISPOSED — an expanded offline group collapses once it scrolls far
+  out of the window (accepted).
+- **Parallel Deepseek workers (workflow).** Five workers on disjoint
+  file sets in ONE working tree, Flutter runs serialized through
+  `scripts/flutter-locked.sh`; the orchestrator reviews every diff, runs
+  the full suite and commits per item. A worker's half-edited file breaks
+  compilation for everyone — test runs retry until it compiles. Workers
+  report honest "not a win" measurements (the upsert seek above); act on
+  them instead of committing the plan as written.

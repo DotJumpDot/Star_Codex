@@ -24,10 +24,10 @@ main feed and vice versa.
 | up-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | 2026-10-24: search rides the WAF ladder (was 403 pre-ladder) |
 | dark-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | 2026-10-23: whole site behind the challenge — the WAF ladder's webview tier auto-solves it; 2026-10-24: search re-enabled on the same clearance |
 | fin-manga.com | main | Madara (ts) | ✅ | ✅ family A | ✅ | archive order drifts A–Z; 2026-10-23: WPFC lazy covers (data-wpfc-original-src) |
-| bully-manga.com | main | custom static | ✅ | ❌ **open** | ✅ | needs its own grid port |
+| bully-manga.com | main | custom static | ❌ **dead** | ❌ | ❌ | 2026-12-06: the site was rebuilt (Next.js, `card__…` markup) — every `.mc-*` selector counts 0 (0 tiles, 0 search hits, verified live); adapter rewrite pending |
 | nekopost.net | main | JSON API | ✅ | n/a (API) | ✅ | the only novel carrier |
-| nano-manga.com | main | Madara (classic) | ✅ | ✅ | ✅ | added 2026-10-28 |
-| oremanga.net | main | custom WP | ✅ | ✅ (tile stamps) | ✅ | added 2026-11-03; explicit type badge on tiles + detail |
+| nano-manga.com | main | Madara (classic) | ✅ | ✅ | ✅ | added 2026-10-28; 2026-12-06: 301s a no-match search to its homepage — a redirected search is treated as empty |
+| oremanga.net | main | custom (Next.js) | ✅ | ✅ (`/latest` + paging, absolute stamps) | ✅ JSON API | rebuilt on Next.js (seen 2026-12-06); adapter rewritten in `e2a8d8e` — see the oremanga section |
 | madoo-manga.com | main | Madara (ts) | ✅ | ❌ (no time labels) | ✅ | added 2026-11-03; archive-order feed |
 | 1668manga.com | main | Madara (ts) | ✅ | ✅ family B | ✅ | added 2026-11-03; reader data hides in base64 CF scripts |
 | mangary.com | MIX | Toonary (Next.js) | ❌ | ✅ | ✅ | normal+18+ mixed; yaoi filtered by default |

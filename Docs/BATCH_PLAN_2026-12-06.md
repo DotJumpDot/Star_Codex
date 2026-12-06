@@ -13,14 +13,18 @@ measured), or **to verify**.
 
 | # | Item | Kind | Root cause / evidence | Commit |
 |---|---|---|---|---|
-| B1 | Search shows the normal feed | bug | nano-manga 301s a no-match search to its homepage; the classic parser accepts homepage rows | |
-| B2 | Detail page cannot reach the chapters with 30+ tags | bug | fixed header `Column`; uncapped tag `Wrap` starves `Expanded(ChapterList)` | |
-| B3 | oremanga chapters unreadable | bug | site rebuilt on Next.js; the adapter finds 0 pages / 0 tiles | |
-| P1 | Images throttled like web pages | perf | limiter keys the host only; the image class is a static list with dead registration | |
-| P2 | Database | perf | no WAL, 2 missing indexes, O(N²) chapter upsert, per-page snapshot N+1, 4 commits per first-time page | |
-| P3 | Eager lists | perf | History / Offline / chapter picker build every row | |
-| P4 | Feed polish | perf | the judge pass emits twice per page; feed rows have no keys | |
+| B1 | Search shows the normal feed | bug | nano-manga 301s a no-match search to its homepage; the classic parser accepts homepage rows | `bff5e87` |
+| B2 | Detail page cannot reach the chapters with 30+ tags | bug | fixed header `Column`; uncapped tag `Wrap` starves `Expanded(ChapterList)` | `0653f63` |
+| B3 | oremanga chapters unreadable | bug | site rebuilt on Next.js; the adapter finds 0 pages / 0 tiles | `e2a8d8e` |
+| P1 | Images throttled like web pages | perf | limiter keys the host only; the image class is a static list with dead registration | `cc5cca9` |
+| P2 | Database | perf | no WAL, 2 missing indexes, per-chapter lookup in the chapter save, per-page snapshot N+1, 4 commits per first-time page | `ac7abe8` `9451beb` |
+| P3 | Eager lists | perf | History / Offline / chapter picker build every row | `367fdde` |
+| P4 | Feed polish | perf | the judge pass emits twice per page; feed rows have no keys | `f3b5c18` |
 | B4 | bully-manga adapter dead | finding | site rebuilt; **not in this batch** — needs the user's call | — |
+
+**Status: all eight items shipped on `main` (unreleased).** 613 tests,
+analyze clean; live probes for search and oremanga pass. Results and
+deviations are in the revision log at the bottom.
 
 ## Ground rules
 
@@ -490,6 +494,16 @@ the mechanical items — a surprise on the site cannot block the rest.
   Mix / 18+ / Bookstore tabs, text dumps only): search flow, oremanga
   chapter 10, `PRAGMA journal_mode`, 1668 reading after P1.
 - Feel items (scroll smoothness, cover pop-in) go to the user.
+- **Done 2026-12-06** — analyze clean; 613 tests; live probes (search +
+  oremanga) pass; emulator (main Browse / History / Offline only):
+  `manga_reader.db-wal` present, "one piece" returns only matching
+  titles and "zzqqxy" the empty state, the reported oremanga series
+  lists 39 chapters and chapter 10 renders, a 26-chip intro still leaves
+  the chapter list visible, History/Offline render, no Flutter exceptions
+  in logcat. NOT checked on device: 1668 reading after P1 (feel item)
+  and the Offline progress readout (no queue rows in the emulator DB).
+  Watch: the driver could not scroll the detail chapter list back UP
+  after the bottom — likely a driving artifact; feel-check on the phone.
 
 ## Open questions for the user
 
@@ -504,3 +518,45 @@ the mechanical items — a surprise on the site cannot block the rest.
 - **v1 (2026-12-06)** — investigation round complete; no code written.
   B1/B2/B3 root causes verified live and in code; P1–P4 designs fixed;
   B4 recorded as a finding. User pre-approved continuing from this plan.
+- **v2 (2026-12-06)** — B1 and B2 shipped (table above). Deviations:
+  - B1: moving search onto its own parser briefly dropped the classic
+    branch from the shared feed parser — nano's feed came back empty in
+    the live probe. Restored, and `latest()` for the classic layout is
+    now pinned by a test.
+  - B1: the redirect guard reads the final URL from a lane header; a
+    first version used `Uri.tryParse('')`, which is an EMPTY `Uri`, not
+    null — every search looked redirected. Fixed and pinned.
+  - B2: cap set to 35% of the screen height (the plan said 42%): on a
+    851 px phone that leaves the chapter list ≈190 px instead of ≈130.
+  - B2: the plan's "label Flexible" idea for the reading button was
+    tried and reverted — `FilledButton.icon` wraps its label, so
+    `Flexible` is not a direct child of a Row (ParentDataWidget error);
+    the 15 px overflow it targeted was a test-font artifact.
+  - Execution: the user asked for the rest to be delegated — P1+P4,
+    P2 a–c+e, P2 d, P3 and B3 run as five Deepseek workers on disjoint
+    file sets (Flutter runs serialized through a temp lock wrapper);
+    diffs are reviewed and committed here item by item.
+- **v3 (2026-12-06)** — all eight items shipped (table above); 613
+  tests, analyze clean. Deviations from the plan as written:
+  - P2c: the plan's "exact seek first" upsert was measured and dropped —
+    `EXPLAIN QUERY PLAN` showed the old query already used the
+    `(series_id, source_id)` index prefix, and the miss-then-fallback
+    made first-time saves slower. Shipped instead: ONE read of the
+    series' stored numbers per (series, source). 900-chapter update pass
+    295 → 130 ms; a first-time save is unchanged.
+  - P2d: the cooldown is 1 s (the plan said 400 ms) — a page takes
+    0.3–1 s, so 400 ms coalesced nothing. One rebuild: 40.6 → 1.0 ms.
+  - P1: measured in fake time — 8 starts per 3 s under the image rule
+    vs 4 under the page rule. `RateLimiter` gained a test-only `clockMs`
+    seam (FakeAsync does not advance `DateTime.now()`), and `net_test.dart`
+    had to change: it was the only caller of the removed
+    `registerImageHost`.
+  - B3: the feed is `/latest` + `/latest/page/N` (the homepage shows only
+    the first 12 of the same listing) and search is the site's public
+    JSON endpoint `/api/v1/search`; hidden chapters are synthesized from
+    1 up to the largest listed number, capped at the site's total; the
+    parsers are split over two files.
+  - P3: off-screen rows are disposed, so an expanded offline group
+    collapses once it scrolls far out of the window (accepted).
+  - Review pass over the integrated tree: no further code defects.
+    Invariants are recorded in `Docs/PLAN_NOTES.md` (2026-12-06).
