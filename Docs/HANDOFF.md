@@ -32,10 +32,11 @@
   History/Offline render; **no Flutter exceptions in logcat**. Watch:
   the emulator driver could not scroll the detail chapter list back UP
   after reaching the bottom (likely a driving artifact — feel-check on
-  the phone). **OPEN: bully-manga's adapter is dead** (that site was
-  rebuilt too — verified live 2026-12-06; awaiting the user's call), and
-  a short search result list still asks every site for search page 2
-  (open question).
+  the phone). **bully-manga's adapter was rewritten after the release**
+  (`ac3b8b1`, unreleased — the site was rebuilt on Next.js: new feed
+  `/genres/all` + paging, search, series pages, reader pages from the
+  site payload) and needs v1.9.4 to reach the phone. Open question: a
+  short search result list still asks every site for search page 2.
 
 - **v1.9.2 (2026-12-04, 570 tests, analyze clean) — RELEASED.** Ships the
   two batches below (Browse paging + filter judge, six-item perf batch).

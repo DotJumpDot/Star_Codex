@@ -2,6 +2,14 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-06 — Fix: bully-manga read again (post-v1.9.3, unreleased).
+  The site had been rebuilt on Next.js and the old adapter found nothing
+  — no feed cards and no search hits. Rewritten for the new site: feed at
+  `/genres/all` with page paths, search, series pages (the chapter list is
+  filled to the site's own total) and reader pages taken from the site's
+  page payload; old chapter links still work. 622 tests green, analyze
+  clean.
+
 - 2026-12-06 — Release: v1.9.3 — version 1.9.3+36. Fix + performance
   release on top of v1.9.2 (db v17). FIX: search on the main feed
   "still showed the normal feed" (nano-manga redirects a no-match search

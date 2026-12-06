@@ -2608,9 +2608,14 @@ intro), `9451beb` (download snapshot), `ac7abe8` (database), `367fdde`
   tiles; the homepage shows only the first 12), search = the site's
   public `GET /api/v1/search?q=&page=N` JSON (`/?s=` returns the homepage
   now). Fixtures `oremanga_v2_*`; live probe `tool/oremanga_probe_test.dart`
-  (24 tiles / 39 chapters / 52–82 pages). **bully-manga was rebuilt too —
-  its adapter is dead** (`.mc-*` selectors count 0; 0 tiles, 0 search
-  hits, verified live) and awaits its own rewrite.
+  (24 tiles / 39 chapters / 52–82 pages). **bully-manga was rebuilt too**
+  (`.mc-*` selectors count 0) and its adapter was rewritten in `ac3b8b1`:
+  feed `/genres/all` + `/genres/all/N` (never `?page=` — it repeats page
+  1), search `/search?keyword=`, series `/<slug>` with the chapter window
+  filled to the page's own total, and reader pages from the flight
+  payload's `"images":[…]` array (the rendered `<img class="pg">` tags are
+  logo placeholders); old chapter URLs already match the new shape, no
+  shim. Fixtures `bully_v2_*`; live probe `tool/bully_probe_test.dart`.
 - **Images have their own queue per host.** `RateLimiter.acquire(host,
   image: true)` → gate `img:<host>` with the image rule (4 concurrent /
   200 ms), so a chapter's pages never wait behind that site's detail
