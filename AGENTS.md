@@ -26,21 +26,21 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.2
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.3
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.2 ships the Browse paging + filter-judge fixes (the feed pages
-itself under a filter and detail-judges cards for tag/18+/status filters,
-PLAN_NOTES 2026-12-04 (2)) and the six-item performance batch
-(PLAN_NOTES 2026-12-04 (3)). The browse feed is
+v1.9.3 ships the 2026-12-06 batch: the search redirect guard, the detail
+intro cap, the oremanga adapter for its rebuilt Next.js site, image
+requests on their own per-host queue, db v17 + WAL, the one-query
+download snapshot, lazy History/Offline lists and the feed polish
+(PLAN_NOTES 2026-12-06; plan + numbers in
+`Docs/BATCH_PLAN_2026-12-06.md`). v1.9.2 shipped the Browse paging +
+filter-judge fixes (PLAN_NOTES 2026-12-04 (2)) and the six-item
+performance batch (PLAN_NOTES 2026-12-04 (3)). The browse feed is
 built from each site's own recent-updates grid — the site's order and
 its live "x minutes ago" labels, anchored at the page's cache-generation
 time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).
-**Unreleased on `main`: the 2026-12-06 batch** — search redirect guard,
-detail intro cap, oremanga adapter rewritten for its rebuilt Next.js
-site, image requests on their own per-host queue, db v17 + WAL, lazy
-History/Offline lists (PLAN_NOTES 2026-12-06; plan + numbers in
-`Docs/BATCH_PLAN_2026-12-06.md`). **bully-manga's adapter is dead** since
-that site's rebuild (0 tiles, 0 search hits) and awaits its own rewrite.
+**bully-manga's adapter is dead** since that site's rebuild (0 tiles,
+0 search hits) and awaits its own rewrite.
 
 ## Startup sequence (every session)
 

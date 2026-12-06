@@ -2,8 +2,29 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-06 — Release: v1.9.3 — version 1.9.3+36. Fix + performance
+  release on top of v1.9.2 (db v17). FIX: search on the main feed
+  "still showed the normal feed" (nano-manga redirects a no-match search
+  to its homepage; search reads result rows only and a redirected search
+  is empty); the detail page keeps its chapter list reachable with 30+
+  category chips (the open intro panel is capped at 35% of the screen and
+  scrolls itself); oremanga chapters are readable again — the site was
+  rebuilt on Next.js and the adapter was rewritten for it (feed paging,
+  JSON search, page lists from the site payload, free chapters only, old
+  chapter links rewritten; chapters the site hides behind "ดูทั้งหมด"
+  restored). PERF: images get their own request queue per site (pages on
+  the previously throttled hosts start ~2x sooner; covers never wait
+  behind detail fetches); SQLite WAL + two indexes (series-link lookup
+  0.95 → 0.08 ms per call); chapter lists save with one read instead of
+  900 lookups (update pass 295 → 130 ms); one write per page; download
+  progress is one query rebuilt at most once a second (40.6 → 1.0 ms);
+  History/Offline lists build only what is on screen (500 rows → 11
+  built); feed cards keep their cover state across a re-sort. 613 tests
+  green, analyze clean. OPEN: bully-manga's adapter is dead (that site
+  was rebuilt too) — not yet rewritten.
+
 - 2026-12-06 — Fix + performance batch: search, detail intro, oremanga,
-  database, images, lazy lists (unreleased; db v17). FIX: a search on
+  database, images, lazy lists (v1.9.3; db v17). FIX: a search on
   the main feed "still showed the normal feed" — nano-manga answers a
   search with no match by redirecting to its homepage and the classic
   parser took the homepage grid for results (dated feed cards sorted

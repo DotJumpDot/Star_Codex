@@ -1,25 +1,28 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-06 (2026-12-06 fix + performance batch on `main`,
-> unreleased: search redirect guard, detail intro cap, oremanga adapter
-> for its rebuilt site, per-host image queue, db v17 + WAL, lazy lists —
-> emulator-checked). Written originally 2026-10-17 when
+> Last updated 2026-12-06 (v1.9.3 RELEASED — search redirect guard, detail
+> intro cap, oremanga adapter for its rebuilt site, per-host image queue,
+> db v17 + WAL, lazy lists; emulator-checked). Written originally
+> 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **2026-12-06 batch (UNRELEASED on `main`, db v17, 613 tests, analyze
-  clean).** Three user-reported bugs + four approved perf items, one
-  commit each: `bff5e87` search no longer shows the feed (nano-manga
-  301s a no-match search to its homepage; results-only classic parser +
-  final-URL guard), `0653f63` the detail intro is capped so 30+ tags
-  cannot crowd the chapter list out, `e2a8d8e` oremanga adapter rewritten
-  for the rebuilt Next.js site (the reported series' chapters 8–20 read
-  again), `cc5cca9` image requests get their own per-host queue,
-  `ac7abe8` WAL + two indexes (db v17) + cheaper chapter/page writes,
-  `9451beb` download snapshot in one query, `367fdde` lazy History /
-  Offline lists, `f3b5c18` feed polish. Plan + numbers:
-  `Docs/BATCH_PLAN_2026-12-06.md`; invariants: `PLAN_NOTES.md`
+- **v1.9.3 (2026-12-06, versionCode 36, 613 tests, analyze clean) —
+  RELEASED.** Ships the 2026-12-06 batch (below); release-signed
+  `StarCodex-1.9.3.apk`, SHA-256
+  `7f0d6c44e6f62425449fe61d9a8fe2c6888279fcc266bfd6d145ea23da37a192`.
+- **2026-12-06 batch (db v17).** Three user-reported bugs + four
+  approved perf items, one commit each: `bff5e87` search no longer shows
+  the feed (nano-manga 301s a no-match search to its homepage;
+  results-only classic parser + final-URL guard), `0653f63` the detail
+  intro is capped so 30+ tags cannot crowd the chapter list out,
+  `e2a8d8e` oremanga adapter rewritten for the rebuilt Next.js site (the
+  reported series' chapters 8–20 read again), `cc5cca9` image requests
+  get their own per-host queue, `ac7abe8` WAL + two indexes (db v17) +
+  cheaper chapter/page writes, `9451beb` download snapshot in one query,
+  `367fdde` lazy History / Offline lists, `f3b5c18` feed polish. Plan +
+  numbers: `Docs/BATCH_PLAN_2026-12-06.md`; invariants: `PLAN_NOTES.md`
   2026-12-06; parallel-worker tooling: `scripts/flutter-locked.sh`.
   Emulator pass 2026-12-06 (main Browse, History, Offline only): feed
   loads; `manga_reader.db-wal` present; "one piece" returns only
