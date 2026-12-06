@@ -1,5 +1,24 @@
 import 'package:sqflite/sqflite.dart';
 
+/// A chapter's stored date only ever TIGHTENS (2026-12-06, user report:
+/// bully cards reset to "under a min" after every app start).
+///
+/// Sites label recent chapters RELATIVELY ("วันนี้", "2 นาที") and an
+/// adapter can only anchor such a label at the moment of the fetch — so a
+/// re-fetch always produces a later, WORSE estimate than the first
+/// sighting. A later value therefore never replaces a stored one; an
+/// earlier value (an exact `datetime`, or a fresh page that admits an
+/// older time) does. No incoming date leaves the stored one alone — a
+/// listing that stopped showing a date must not erase what an earlier
+/// fetch knew. Same rule as `feed_anchors` (`stickyStamp`), one level
+/// down: the stored date is the tightest upper bound seen so far, and a
+/// card's age can only grow.
+int? tightenStamp({required int? storedMs, required int? incomingMs}) {
+  if (storedMs == null) return incomingMs;
+  if (incomingMs == null) return storedMs;
+  return incomingMs < storedMs ? incomingMs : storedMs;
+}
+
 /// `chapters`, `chapter_pages`, `chapter_text` (Plan/02).
 /// `number` is REAL: compare with epsilon < 1e-6 when matching across sources.
 class Chapter {
@@ -28,6 +47,7 @@ class Chapter {
   Chapter copyWith({
     int? id,
     int? pageCount,
+    int? uploadedAt,
   }) =>
       Chapter(
         id: id ?? this.id,
@@ -37,7 +57,7 @@ class Chapter {
         title: title,
         url: url,
         pageCount: pageCount ?? this.pageCount,
-        uploadedAt: uploadedAt,
+        uploadedAt: uploadedAt ?? this.uploadedAt,
         fetchedAt: fetchedAt,
       );
 
@@ -125,48 +145,72 @@ class ChaptersDao {
 
   /// Bulk [upsert] inside ONE transaction — a 900-chapter detail fetch must
   /// not land half-written (and 900 sequential round-trips are slow).
-  Future<void> upsertAll(List<Chapter> chapters) {
+  ///
+  /// An existing row keeps the TIGHTER of its stored and incoming dates
+  /// ([tightenStamp]); every other column is overwritten as before.
+  /// Returns the effective `uploaded_at` per chapter number (chapters
+  /// that ended up without one are absent), so callers derive a link's
+  /// `last_updated_at` from what was actually stored — never from the
+  /// adapter's raw, re-anchored value.
+  Future<Map<double, int>> upsertAll(List<Chapter> chapters) {
     return db.transaction((txn) async {
       // The stored numbers of each (series, source) in ONE read
       // (2026-12-06): a lookup per chapter was 900 index seeks per detail
       // fetch — and per backfilled feed card. A number inserted inside
       // this loop joins the map, so a repeated number updates the row it
       // just created, exactly as the per-chapter lookup did.
-      final stored = <String, Map<double, int>>{};
+      final stored = <String, Map<double, (int, int?)>>{};
+      final effective = <double, int>{};
       for (final c in chapters) {
         final key = '${c.seriesId}\u0000${c.sourceId}';
         var ids = stored[key];
         if (ids == null) {
           final rows = await txn.query('chapters',
-              columns: ['id', 'number'],
+              columns: ['id', 'number', 'uploaded_at'],
               where: 'series_id = ? AND source_id = ?',
               whereArgs: [c.seriesId, c.sourceId]);
           ids = {
             for (final r in rows)
-              (r['number'] as num).toDouble(): r['id'] as int,
+              (r['number'] as num).toDouble(): (
+                r['id'] as int,
+                r['uploaded_at'] as int?,
+              ),
           };
           stored[key] = ids;
         }
-        var id = ids[c.number];
-        if (id == null) {
+        var hit = ids[c.number];
+        if (hit == null) {
           // No exact row: a stored number inside the epsilon still
           // matches the same chapter it always did (float drift).
           final rows = await txn.query('chapters',
-              columns: ['id'],
+              columns: ['id', 'uploaded_at'],
               where:
                   'series_id = ? AND source_id = ? AND ABS(number - ?) < 1e-6',
               whereArgs: [c.seriesId, c.sourceId, c.number],
               limit: 1);
           if (rows.isEmpty) {
-            ids[c.number] = await txn.insert('chapters', c.toRow());
+            final id = await txn.insert('chapters', c.toRow());
+            ids[c.number] = (id, c.uploadedAt);
+            if (c.uploadedAt != null) effective[c.number] = c.uploadedAt!;
             continue;
           }
-          id = rows.first['id'] as int;
-          ids[c.number] = id;
+          hit = (rows.first['id'] as int, rows.first['uploaded_at'] as int?);
+          ids[c.number] = hit;
         }
-        await txn.update('chapters', c.toRow()..remove('id'),
-            where: 'id = ?', whereArgs: [id]);
+        final kept = tightenStamp(
+          storedMs: hit.$2,
+          incomingMs: c.uploadedAt,
+        );
+        ids[c.number] = (hit.$1, kept);
+        await txn.update(
+          'chapters',
+          c.copyWith(uploadedAt: kept).toRow()..remove('id'),
+          where: 'id = ?',
+          whereArgs: [hit.$1],
+        );
+        if (kept != null) effective[c.number] = kept;
       }
+      return effective;
     });
   }
 
@@ -176,6 +220,21 @@ class ChaptersDao {
         whereArgs: [seriesId, sourceId, number],
         limit: 1);
     return rows.isEmpty ? null : Chapter.fromRow(rows.first);
+  }
+
+  /// Number → stored `uploaded_at` for ONE source's rows of a series.
+  /// The updates checker only needs "which numbers do I already have, and
+  /// what date did the newest one store" — it used to build every Chapter
+  /// object of the series (all sources) per link it re-checked.
+  Future<Map<double, int?>> sourceStamps(int seriesId, String sourceId) async {
+    final rows = await db.query('chapters',
+        columns: ['number', 'uploaded_at'],
+        where: 'series_id = ? AND source_id = ?',
+        whereArgs: [seriesId, sourceId]);
+    return {
+      for (final r in rows)
+        (r['number'] as num).toDouble(): r['uploaded_at'] as int?,
+    };
   }
 
   /// Chapter rows per series PER SOURCE — the FREE count on coin-shop

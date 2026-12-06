@@ -53,6 +53,17 @@ void main() {
         '(first ${detail.chapters.first.number}, '
         'last ${detail.chapters.last.number}, '
         'type ${detail.type ?? '?'}, status ${detail.status ?? '?'})');
+    // The header's exact "อัปเดต" time (2026-12-06): the newest chapter
+    // must carry a real clock time, not the fetch moment.
+    final newestAt = detail.chapters.last.uploadedAt;
+    if (newestAt != null) {
+      final ago = DateTime.now().millisecondsSinceEpoch - newestAt;
+      print('LIVE bully newest chapter time: '
+          '${DateTime.fromMillisecondsSinceEpoch(newestAt).toIso8601String()} '
+          '(${(ago / 60000).round()} min before the probe)');
+    } else {
+      print('LIVE bully newest chapter time: NONE');
+    }
 
     final chapter = detail.chapters.last; // newest chapter
     final pages = await src.pages(chapter.url);

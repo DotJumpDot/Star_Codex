@@ -432,7 +432,7 @@ class SeriesRepo {
     SourceSeriesDetail detail,
     int nowMs,
   ) async {
-    await chaptersDao.upsertAll([
+    final stamps = await chaptersDao.upsertAll([
       for (final ch in detail.chapters)
         Chapter(
           seriesId: seriesId,
@@ -455,9 +455,12 @@ class SeriesRepo {
         lastChapterNumber: detail.chapters.isEmpty
             ? link.lastChapterNumber
             : detail.chapters.last.number,
+        // The STORED date of the newest chapter, not the adapter's raw
+        // one: a relative "today" re-anchored at this fetch must not push
+        // the link forward (tightenStamp, 2026-12-06).
         lastUpdatedAt: detail.chapters.isEmpty
             ? link.lastUpdatedAt
-            : detail.chapters.last.uploadedAt,
+            : stamps[detail.chapters.last.number],
         fetchedAt: nowMs,
       ),
     );
@@ -684,7 +687,8 @@ class SeriesRepo {
     }
 
     // One transaction: a 900-chapter series must not land half-written.
-    await chaptersDao.upsertAll([
+    // (The stored dates only tighten — see tightenStamp.)
+    final stamps = await chaptersDao.upsertAll([
       for (final ch in detail.chapters)
         Chapter(
           seriesId: seriesId,
@@ -708,9 +712,11 @@ class SeriesRepo {
         lastChapterNumber: detail.chapters.isEmpty
             ? null
             : detail.chapters.last.number,
+        // The STORED date of the newest chapter (as `_applyDetail`): a
+        // relative label re-anchored at this fetch never moves it forward.
         lastUpdatedAt: detail.chapters.isEmpty
             ? null
-            : detail.chapters.last.uploadedAt,
+            : stamps[detail.chapters.last.number],
         fetchedAt: now,
       ),
     );

@@ -116,6 +116,96 @@ void main() {
     return seriesId;
   }
 
+  group('stored dates only tighten (2026-12-06)', () {
+    const t0 = 1760000000000; // fixed epoch ms
+    const hour = 3600 * 1000;
+    const url = 'https://bully-manga.com/the-childe';
+
+    SourceSeriesDetail dayLabelled(List<int?> stamps) => SourceSeriesDetail(
+          title: 'The Childe',
+          chapters: [
+            for (var i = 0; i < stamps.length; i++)
+              SourceChapter(
+                url: '$url-ep${i + 1}',
+                title: 'ตอนที่ ${i + 1}',
+                number: i + 1,
+                uploadedAt: stamps[i],
+              ),
+          ],
+        );
+
+    test('upsertFromDetail: a "today" row refetched later stays put', () async {
+      final source = FakeSource('bully-manga');
+      final repo = repoWith([source]);
+      Future<int> put(SourceSeriesDetail d) => repo.upsertFromDetail(
+            source: source,
+            sourceUrl: url,
+            fallbackTitle: 'The Childe',
+            detail: d,
+          );
+
+      final id = await put(dayLabelled([t0]));
+      // The same chapter, 3 h later: the adapter anchors "today" at ITS
+      // own now. Neither the chapter row nor the link may move forward.
+      await put(dayLabelled([t0 + 3 * hour]));
+      expect(
+        (await seriesDao.sourceLinkByUrl(id, 'bully-manga', url))!
+            .lastUpdatedAt,
+        t0,
+      );
+      expect((await chaptersDao.find(id, 'bully-manga', 1))!.uploadedAt, t0);
+
+      // The page's exact header time tightens the first-sighting estimate.
+      await put(dayLabelled([t0 - 6 * 60000]));
+      expect(
+        (await seriesDao.sourceLinkByUrl(id, 'bully-manga', url))!
+            .lastUpdatedAt,
+        t0 - 6 * 60000,
+      );
+
+      // A NEW chapter is a first sighting — the link follows it.
+      await put(dayLabelled([t0 - 6 * 60000, t0 + 5 * hour]));
+      final after = (await seriesDao.sourceLinkByUrl(id, 'bully-manga', url))!;
+      expect(after.lastUpdatedAt, t0 + 5 * hour);
+      expect(after.lastChapterNumber, 2);
+      expect((await chaptersDao.find(id, 'bully-manga', 1))!.uploadedAt,
+          t0 - 6 * 60000);
+    });
+
+    test('load() (_applyDetail) follows the same rule', () async {
+      final source = FakeSource('bully-manga', details: {
+        url: dayLabelled([t0 + 4 * hour]),
+      });
+      final repo = repoWith([source]);
+      final id = await repo.upsertFromDetail(
+        source: source,
+        sourceUrl: url,
+        fallbackTitle: 'The Childe',
+        detail: dayLabelled([t0]),
+      );
+      // Age the link so the detail screen's load() refetches it.
+      final link = (await seriesDao.sourceLinkByUrl(id, 'bully-manga', url))!;
+      await seriesDao.upsertSource(SeriesSource(
+        seriesId: id,
+        sourceId: link.sourceId,
+        sourceUrl: link.sourceUrl,
+        lastChapterNumber: link.lastChapterNumber,
+        lastUpdatedAt: link.lastUpdatedAt,
+        fetchedAt: 0,
+      ));
+
+      await repo.load(id);
+
+      expect(source.detailCalls, 1, reason: 'the stale link was refetched');
+      expect(
+        (await seriesDao.sourceLinkByUrl(id, 'bully-manga', url))!
+            .lastUpdatedAt,
+        t0,
+        reason: 'opening the series must not read "under a min" again',
+      );
+    });
+  });
+
   group('SeriesRepo.load', () {
     test('fresh links are NOT refetched (07 §3.3)', () async {
       final a = FakeSource('slow-manga');

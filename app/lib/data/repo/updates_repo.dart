@@ -101,29 +101,40 @@ class UpdatesRepo {
       }
       try {
         final detail = await source.detail(link.sourceUrl);
-        final known = await chaptersDao.listForSeries(seriesId);
-        final knownNums = {
-          for (final c in known)
-            if (c.sourceId == link.sourceId) c.number,
-        };
-        final fresh = detail.chapters
-            .where((c) => !knownNums.any((n) => (n - c.number).abs() < 1e-6))
-            .toList();
-        if (fresh.isNotEmpty) {
-          await chaptersDao.upsertAll([
-            for (final c in fresh)
-              Chapter(
-                seriesId: seriesId,
-                sourceId: link.sourceId,
-                number: c.number,
-                title: c.title,
-                url: c.url,
-                uploadedAt: c.uploadedAt,
-                fetchedAt: now,
-              ),
-          ]);
-          added += fresh.length;
-        }
+        // This source's stored numbers + dates only — the check used to
+        // build every Chapter object of the series (all sources).
+        final known = await chaptersDao.sourceStamps(seriesId, link.sourceId);
+        final fresh = [
+          for (final c in detail.chapters)
+            if (!_hasNumber(known, c.number)) c,
+        ];
+        final stamps = fresh.isEmpty
+            ? const <double, int>{}
+            : await chaptersDao.upsertAll([
+                for (final c in fresh)
+                  Chapter(
+                    seriesId: seriesId,
+                    sourceId: link.sourceId,
+                    number: c.number,
+                    title: c.title,
+                    url: c.url,
+                    uploadedAt: c.uploadedAt,
+                    fetchedAt: now,
+                  ),
+              ]);
+        added += fresh.length;
+        final last = detail.chapters.isEmpty ? null : detail.chapters.last;
+        // The STORED date of the newest chapter (tightenStamp): a
+        // relative "today" re-anchored at this check must not move the
+        // link forward — the library's "updated" time and the browse
+        // card's date both read it.
+        final lastUpdated = last == null
+            ? link.lastUpdatedAt
+            : stamps[last.number] ??
+                  tightenStamp(
+                    storedMs: _storedDate(known, last.number),
+                    incomingMs: last.uploadedAt,
+                  );
         await seriesDao.upsertSource(SeriesSource(
           seriesId: seriesId,
           sourceId: link.sourceId,
@@ -131,12 +142,8 @@ class UpdatesRepo {
           sourceTitle: detail.title.isNotEmpty ? detail.title : link.sourceTitle,
           altTitles: link.altTitles,
           coverUrl: detail.coverUrl ?? link.coverUrl,
-          lastChapterNumber: detail.chapters.isEmpty
-              ? link.lastChapterNumber
-              : detail.chapters.last.number,
-          lastUpdatedAt: detail.chapters.isEmpty
-              ? link.lastUpdatedAt
-              : detail.chapters.last.uploadedAt,
+          lastChapterNumber: last?.number ?? link.lastChapterNumber,
+          lastUpdatedAt: lastUpdated,
           fetchedAt: now,
         ));
       } catch (_) {
@@ -145,6 +152,21 @@ class UpdatesRepo {
       }
     }
     return added;
+  }
+
+  /// Exact hit first; a stored number inside the epsilon (float drift)
+  /// is the same chapter.
+  static bool _hasNumber(Map<double, int?> known, double number) =>
+      known.containsKey(number) ||
+      known.keys.any((n) => (n - number).abs() < 1e-6);
+
+  static int? _storedDate(Map<double, int?> known, double number) {
+    final exact = known[number];
+    if (exact != null || known.containsKey(number)) return exact;
+    for (final e in known.entries) {
+      if ((e.key - number).abs() < 1e-6) return e.value;
+    }
+    return null;
   }
 
   /// The bell feed (doc 13 §B): unseen chapters (uploaded_at after

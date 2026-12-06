@@ -108,8 +108,9 @@ class SourceSeries {
   final String? type; // 'manga'|'manhwa'|'manhua'|null (from tile badge)
 
   /// Epoch ms of the newest known chapter WHEN the listing itself carries
-  /// it (nekopost API does; Madara/bully tiles don't). The browse card
-  /// prefers the DB-enriched stamp and falls back to this.
+  /// it (nekopost API, the ts/Madara grid labels, bully cards). A
+  /// RELATIVE label is anchored at the fetch moment — the browse repo
+  /// keeps those sticky (`feed_sticky.dart`), adapters never try to.
   final int? lastUpdatedMs;
 
   /// Genre names carried by the LISTING card itself (Toonary chips —
@@ -130,6 +131,19 @@ class SourceSeries {
   /// "Novel AI" and the "hide AI" filter drops it. Detail-level AI flags
   /// reach the card through the stored "AI" tag.
   final bool isAi;
+
+  /// The same tile with another stamp (the sticky-anchor pass).
+  SourceSeries copyWith({int? lastUpdatedMs}) => SourceSeries(
+        url: url,
+        title: title,
+        coverUrl: coverUrl,
+        chapterCountHint: chapterCountHint,
+        type: type,
+        lastUpdatedMs: lastUpdatedMs ?? this.lastUpdatedMs,
+        genres: genres,
+        isAdult: isAdult,
+        isAi: isAi,
+      );
 }
 
 class SourceSeriesDetail {

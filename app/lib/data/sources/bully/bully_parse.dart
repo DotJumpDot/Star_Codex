@@ -26,9 +26,13 @@ String? bullyTypeOf(String? raw) {
 }
 
 /// Relative chapter labels on cards/series rows: "วันนี้", "เมื่อวาน", or a
-/// bare "N วัน" (the rebuilt site dropped the "ที่แล้ว" marker). Anchored at
-/// the fetch moment — callers inject [nowMs] in tests; `now - N·unit`
-/// matches the old adapter's approximation.
+/// bare "N วัน" (the rebuilt site dropped the "ที่แล้ว" marker). The site
+/// shows nothing finer than a DAY on its cards, so "today" can only mean
+/// "the moment we fetched" — callers inject [nowMs] in tests; `now - N·unit`
+/// matches the old adapter's approximation. That fetch-moment value is a
+/// FIRST SIGHTING, not a date: the browse repo keeps it sticky
+/// (`feed_sticky.dart`) and the chapter store only ever tightens it
+/// (`tightenStamp`) — a refetch must never read the same chapter as new.
 int? bullyStampMs(String? raw, {int? nowMs}) {
   final s = raw?.trim() ?? '';
   if (s.isEmpty) return null;
@@ -36,6 +40,22 @@ int? bullyStampMs(String? raw, {int? nowMs}) {
   if (s == 'วันนี้' || s == 'เมื่อสักครู่') return now;
   if (s == 'เมื่อวาน') return now - const Duration(days: 1).inMilliseconds;
   return parseRelativeStamp(s, nowMs: now);
+}
+
+/// The series page's ONE exact time: the stats block's "อัปเดต" cell
+/// renders `<time datetime="2026-12-06T20:53:48">18 นาทีที่แล้ว</time>`
+/// (live 2026-12-06) — the newest chapter's publish time. Chapter ROWS
+/// carry only relative text. The attribute has no offset: the site
+/// renders Bangkok wall time, the device zone of this app's user. Null
+/// when the page has none (then the newest row's label is all we have).
+int? bullySeriesUpdatedMs(html_dom.Document doc) {
+  final attr = doc
+          .querySelector('dl.d-stats time[datetime]')
+          ?.attributes['datetime']
+          ?.trim() ??
+      '';
+  if (attr.isEmpty) return null;
+  return DateTime.tryParse(attr)?.millisecondsSinceEpoch;
 }
 
 final RegExp _chapterPathRe = RegExp(r'-ep\d+(?:\.\d+)?$');
@@ -185,6 +205,21 @@ SourceSeriesDetail? parseBullyDetail(
     }
   }
   chapters.sort((a, b) => a.number.compareTo(b.number));
+
+  // The header's exact "updated" time belongs to the newest chapter. Its
+  // row label is only day-precise ("วันนี้" → the fetch moment); the
+  // exact value is what lets the stored date tighten to the truth
+  // instead of staying at first sighting.
+  final updatedMs = bullySeriesUpdatedMs(doc);
+  if (updatedMs != null && chapters.isNotEmpty) {
+    final last = chapters.last;
+    chapters[chapters.length - 1] = SourceChapter(
+      url: last.url,
+      title: last.title,
+      number: last.number,
+      uploadedAt: updatedMs,
+    );
+  }
 
   return SourceSeriesDetail(
     title: title,

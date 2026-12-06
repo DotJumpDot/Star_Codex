@@ -96,6 +96,43 @@ void main() {
         greaterThan(0));
   });
 
+  test('a re-check keeps the link date when the newest chapter is unchanged',
+      () async {
+    // 2026-12-06: the checker used to write the adapter's raw
+    // `chapters.last.uploadedAt` into the link — for a relative "today"
+    // that is the check's own clock, so every app start re-dated every
+    // library series to "just updated".
+    final sid = await seedLibrary(fetchedAt: 0);
+    source.details['https://www.slow-manga.net/n/'] = _detailV1;
+    await repo().checkAll(force: true);
+    final first = (await seriesDao.sourceLink(sid, 'slow-manga'))!;
+    expect(first.lastUpdatedAt, 2000, // a NEW chapter brings its own date
+        reason: 'the new chapter is a first sighting');
+
+    // Hours later chapter 2 is the same chapter, re-anchored at "now".
+    source.details['https://www.slow-manga.net/n/'] =
+        const SourceSeriesDetail(
+      title: 'Nano Machine',
+      chapters: [
+        SourceChapter(
+            url: 'https://www.slow-manga.net/n/1',
+            title: 'ตอนที่ 1',
+            number: 1,
+            uploadedAt: 1000),
+        SourceChapter(
+            url: 'https://www.slow-manga.net/n/2',
+            title: 'ตอนที่ 2',
+            number: 2,
+            uploadedAt: 9000000),
+      ],
+    );
+    expect(await repo().checkAll(force: true), 0);
+
+    final again = (await seriesDao.sourceLink(sid, 'slow-manga'))!;
+    expect(again.lastUpdatedAt, 2000);
+    expect((await chaptersDao.find(sid, 'slow-manga', 2))!.uploadedAt, 2000);
+  });
+
   test('run-gate: a check < 6 h ago does nothing unless forced', () async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await settingsDao.upsert('updates_last_run', '$now');

@@ -42,6 +42,9 @@ class FeedAnchorRow {
   final int updatedAtMs;
 }
 
+/// One row for [FeedAnchorDao.upsertAll].
+typedef FeedAnchorWrite = ({String url, int? chapterHint, int stampMs});
+
 /// Tiny KV-ish store keyed (source_id, series_url). Rows prune on write —
 /// the table only serves the visible feed window, so entries older than
 /// [pruneAfterMs] are dead weight.
@@ -52,6 +55,9 @@ class FeedAnchorDao {
 
   /// ~90 days of staleness before a row stops being worth keeping.
   static const pruneAfterMs = 90 * 24 * 3600 * 1000;
+
+  /// SQLite caps bound parameters per statement (999 on older builds).
+  static const _paramChunk = 500;
 
   Future<FeedAnchorRow?> get(String sourceId, String seriesUrl) async {
     final rows = await db.query(
@@ -67,6 +73,36 @@ class FeedAnchorDao {
       stampMs: r['stamp_ms'] as int,
       updatedAtMs: r['updated_at'] as int,
     );
+  }
+
+  /// [get] for a whole listing in ONE round-trip, keyed by series URL.
+  /// Missing URLs are absent.
+  Future<Map<String, FeedAnchorRow>> getAll(
+    String sourceId,
+    Iterable<String> urls,
+  ) async {
+    final all = urls.toSet().toList(growable: false);
+    final out = <String, FeedAnchorRow>{};
+    for (var i = 0; i < all.length; i += _paramChunk) {
+      final chunk = all.sublist(
+        i,
+        i + _paramChunk < all.length ? i + _paramChunk : all.length,
+      );
+      final rows = await db.query(
+        'feed_anchors',
+        where: 'source_id = ? AND series_url IN '
+            '(${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: [sourceId, ...chunk],
+      );
+      for (final r in rows) {
+        out[r['series_url'] as String] = FeedAnchorRow(
+          chapterHint: r['chapter_hint'] as int?,
+          stampMs: r['stamp_ms'] as int,
+          updatedAtMs: r['updated_at'] as int,
+        );
+      }
+    }
+    return out;
   }
 
   Future<void> upsert(
@@ -93,5 +129,39 @@ class FeedAnchorDao {
       where: 'updated_at < ?',
       whereArgs: [atMs - pruneAfterMs],
     );
+  }
+
+  /// Many [upsert]s in ONE transaction. The per-tile form costs three
+  /// autocommit statements (insert + prune, each its own commit); a
+  /// listing of 25–40 stamped tiles paid that per tile before every feed
+  /// emission (2026-12-06). Same prune as [upsert], run once.
+  Future<void> upsertAll(
+    String sourceId,
+    List<FeedAnchorWrite> rows, {
+    required int atMs,
+  }) async {
+    if (rows.isEmpty) return;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final w in rows) {
+        batch.insert(
+          'feed_anchors',
+          {
+            'source_id': sourceId,
+            'series_url': w.url,
+            'chapter_hint': w.chapterHint,
+            'stamp_ms': w.stampMs,
+            'updated_at': atMs,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      batch.delete(
+        'feed_anchors',
+        where: 'updated_at < ?',
+        whereArgs: [atMs - pruneAfterMs],
+      );
+      await batch.commit(noResult: true);
+    });
   }
 }

@@ -155,8 +155,29 @@ Future<void> main() async {
       expect(d.chapters.first.url, 'https://bully-manga.com/one-piece-ep0001');
       expect(d.chapters.last.url, 'https://bully-manga.com/one-piece-ep1200');
       expect(d.chapters.last.title, 'ตอนที่ 1200'); // "ล่าสุด" badge stripped
-      expect(d.chapters.last.uploadedAt, now - 5 * day); // "5 วัน"
+      // The header's exact "อัปเดต" time belongs to the newest chapter —
+      // its row label ("5 วัน") is only day-precise (2026-12-06 fix: a
+      // "today" row used to read as the fetch moment on every open).
+      expect(
+        d.chapters.last.uploadedAt,
+        DateTime(2026, 11, 30, 9, 12, 13).millisecondsSinceEpoch,
+      );
+      // Every other row keeps its relative label.
+      expect(d.chapters[1198].uploadedAt, now - 7 * day); // "1 สัปดาห์"
       expect(d.chapters.first.uploadedAt, isNull); // synthesized row
+    });
+
+    test('without the header datetime the newest row keeps its label', () {
+      final noStats = series.replaceFirst(
+        ' dateTime="2026-11-30T09:12:13"',
+        '',
+      );
+      final d = parseBullyDetail(
+        noStats,
+        'https://bully-manga.com/one-piece',
+        nowMs: now,
+      )!;
+      expect(d.chapters.last.uploadedAt, now - 5 * day); // "5 วัน"
     });
 
     test('a page without a series title returns null', () {

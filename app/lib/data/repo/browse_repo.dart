@@ -12,6 +12,7 @@ import '../sources/source_api.dart';
 import '../sources/source_registry.dart' show bookstoreSourceIds;
 import '../storage/image_pipeline.dart';
 import 'browse_merge.dart';
+import 'feed_sticky.dart';
 import 'series_repo.dart';
 
 export 'browse_merge.dart';
@@ -80,6 +81,9 @@ class BrowseRepo {
       _active(onlySourceIds),
       (s) => s.search(q, page: page),
     );
+    // Sticky anchors BEFORE the cards exist: a search results page used to
+    // paint a relative "today" as "now" with no correction at all.
+    results = await _stickifyAll(results);
     // Mix-tab parity (user request 2026-11-01): the yaoi filter that
     // guards the feed also guards search results.
     if (hideYaoi) _dropYaoi(results);
@@ -125,7 +129,12 @@ class BrowseRepo {
         } catch (e) {
           r = _SourceResult(src, const [], e);
         }
-        // Single-threaded Dart: from here to the emit there is no await,
+        // Sticky anchors BEFORE this source's first paint: a partial used
+        // to go out with the raw re-anchored "now" and only the final
+        // page corrected it (user report 2026-12-06 — every refresh
+        // flashed bully cards as "under a min").
+        r = await _stickify(r);
+        // Single-threaded Dart: from here to the emit there is no await
         // so this append+snapshot pair cannot interleave with another
         // source's completion.
         results.add(r);
@@ -150,7 +159,6 @@ class BrowseRepo {
 
       await Future.wait(active.map(run));
       if (hideYaoi) _dropYaoi(results);
-      await _stickifyStamps(results);
       return BrowsePage(
         groups: mergeIntoGroups(
           const [],
@@ -159,12 +167,13 @@ class BrowseRepo {
         failures: _failures(results),
       );
     }
-    final results = await _gather(
-      active,
-      (s) => s.latest(page: page, popular: popular),
+    final results = await _stickifyAll(
+      await _gather(
+        active,
+        (s) => s.latest(page: page, popular: popular),
+      ),
     );
     if (hideYaoi) _dropYaoi(results);
-    await _stickifyStamps(results);
     // Latest feed keeps append order: each site's listing is already
     // newest-first (or popularity-ordered when [popular] — server-side,
     // probed 2026-10-20); sources are interleaved (Plan/05 drift
@@ -205,53 +214,22 @@ class BrowseRepo {
   /// FeedAnchorDao): fin/dark serve WP-cache copies whose relative labels
   /// stay "2 นาที" for 10+ hours; without this every refetch re-anchored
   /// the stamp at fetch-now and the feed froze on a wrong "just updated"
-  /// age. Best-effort: any DB hiccup leaves the raw stamps untouched.
-  Future<void> _stickifyStamps(List<_SourceResult> results) async {
-    final anchors = feedAnchors;
-    if (anchors == null) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    for (final r in results) {
-      if (r.error != null) continue;
-      for (var i = 0; i < r.items.length; i++) {
-        final item = r.items[i];
-        final stamp = item.lastUpdatedMs;
-        if (stamp == null) continue;
-        try {
-          final stored = await anchors.get(r.source.id, item.url);
-          final adjusted = stickyStamp(
-            storedHint: stored?.chapterHint,
-            storedStampMs: stored?.stampMs,
-            newHint: item.chapterCountHint,
-            newStampMs: stamp,
-          );
-          await anchors.upsert(
-            r.source.id,
-            item.url,
-            // A tile that lost its chapter pill this round must not wipe
-            // the stored identity — stickiness survives on the old hint.
-            chapterHint: item.chapterCountHint ?? stored?.chapterHint,
-            stampMs: adjusted,
-            atMs: now,
-          );
-          if (adjusted != stamp) {
-            r.items[i] = SourceSeries(
-              url: item.url,
-              title: item.title,
-              coverUrl: item.coverUrl,
-              chapterCountHint: item.chapterCountHint,
-              type: item.type,
-              lastUpdatedMs: adjusted,
-              genres: item.genres,
-              isAdult: item.isAdult,
-              isAi: item.isAi,
-            );
-          }
-        } catch (_) {
-          // anchors are an improvement, never a feed failure
-        }
-      }
-    }
+  /// age. Applied per source BEFORE the tiles reach the UI (partials,
+  /// search, genre) and to the recent-grid lookup below; chapter-level
+  /// dates follow the same rule one level down (`tightenStamp`). Runs
+  /// concurrently with the other sources' fetches — two DB round-trips
+  /// per listing (see `feed_sticky.dart`); null anchors (unit tests)
+  /// keep the raw adapter stamps.
+  Future<_SourceResult> _stickify(_SourceResult r) async {
+    if (r.error != null || feedAnchors == null) return r;
+    final items = await stickifyItems(feedAnchors, r.source.id, r.items);
+    return identical(items, r.items)
+        ? r
+        : _SourceResult(r.source, items, null);
   }
+
+  Future<List<_SourceResult>> _stickifyAll(List<_SourceResult> results) =>
+      Future.wait([for (final r in results) _stickify(r)]);
 
   /// Offline catalog (user request 2026-10-21): the series rows the user
   /// has visited/materialized, as browse cards — when the network can't
@@ -297,9 +275,9 @@ class BrowseRepo {
   }
 
   Future<BrowsePage> genre(Source source, String term, {int page = 1}) async {
-    final results = await _gather([
-      source,
-    ], (s) => s.browseGenre(term, page: page));
+    final results = await _stickifyAll(
+      await _gather([source], (s) => s.browseGenre(term, page: page)),
+    );
     return BrowsePage(
       groups: mergeIntoGroups(const [], _candidates(results)),
       failures: _failures(results),
@@ -690,9 +668,23 @@ class BrowseRepo {
     }
     final map = <String, int>{};
     try {
-      for (final e in await source.recentStamps()) {
+      final stamps = await source.recentStamps();
+      // STICKY (2026-12-06): the grid's relative labels are anchored at
+      // the fetch moment like any listing. The caller writes a hit into
+      // the link's `last_updated_at` whenever it is newer — with the raw
+      // "today → now" that moved every stored date forward on the first
+      // re-check of each app start (the bully "under a min" report). The
+      // same anchor rows the tiles use keep it at first-seen. Entries
+      // the grid does not link to a series URL cannot be keyed — raw.
+      final linked = [
+        for (final e in stamps)
+          if (e.url.isNotEmpty) (url: e.url, hint: e.chapterCountHint, stamp: e.stampMs),
+      ];
+      final adjusted = await stickyStamps(feedAnchors, source.id, linked);
+      for (final e in stamps) {
         final norm = normalizeTitle(e.title);
-        if (norm.isNotEmpty) map[norm] = e.stampMs;
+        final stamp = e.url.isEmpty ? e.stampMs : adjusted[e.url];
+        if (norm.isNotEmpty && stamp != null) map[norm] = stamp;
       }
     } catch (_) {}
     _stamps[source.id] = map;
