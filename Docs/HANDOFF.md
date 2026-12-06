@@ -1,13 +1,19 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-06 (v1.9.3 RELEASED — search redirect guard, detail
-> intro cap, oremanga adapter for its rebuilt site, per-host image queue,
-> db v17 + WAL, lazy lists; emulator-checked). Written originally
+> Last updated 2026-12-06 (v1.9.4 RELEASED — bully-manga adapter rewritten
+> for its rebuilt Next.js site, on top of v1.9.3's search/detail/oremanga
+> fixes + perf batch). Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **v1.9.4 (2026-12-06, versionCode 37, 622 tests, analyze clean) —
+  RELEASED.** bully-manga reads again after its site rebuild: new adapter
+  (`ac3b8b1`, docs `59e8bae`) — feed `/genres/all` + page paths, search,
+  series pages (chapter list filled to the site's own total), reader
+  pages from the site's payload; old chapter links still work.
+  Release-signed `StarCodex-1.9.4.apk`.
 - **v1.9.3 (2026-12-06, versionCode 36, 613 tests, analyze clean) —
   RELEASED.** Ships the 2026-12-06 batch (below); release-signed
   `StarCodex-1.9.3.apk`, SHA-256
@@ -32,10 +38,10 @@
   History/Offline render; **no Flutter exceptions in logcat**. Watch:
   the emulator driver could not scroll the detail chapter list back UP
   after reaching the bottom (likely a driving artifact — feel-check on
-  the phone). **bully-manga's adapter was rewritten after the release**
-  (`ac3b8b1`, unreleased — the site was rebuilt on Next.js: new feed
-  `/genres/all` + paging, search, series pages, reader pages from the
-  site payload) and needs v1.9.4 to reach the phone. Open question: a
+  the phone). **bully-manga's adapter was rewritten for its rebuilt
+  Next.js site** (`ac3b8b1`, shipped in v1.9.4 — feed `/genres/all` +
+  paging, search, series pages, reader pages from the site payload).
+  Open question: a
   short search result list still asks every site for search page 2.
 
 - **v1.9.2 (2026-12-04, 570 tests, analyze clean) — RELEASED.** Ships the

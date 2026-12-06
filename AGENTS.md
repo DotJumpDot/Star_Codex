@@ -26,10 +26,12 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.3
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.4
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.3 ships the 2026-12-06 batch: the search redirect guard, the detail
-intro cap, the oremanga adapter for its rebuilt Next.js site, image
+v1.9.4 rewrites the bully-manga adapter for its rebuilt Next.js site
+(feed `/genres/all`, search, series pages, reader pages from the site's
+payload) on top of v1.9.3's batch: the search redirect guard, the detail
+intro cap, the oremanga adapter for its rebuilt site, image
 requests on their own per-host queue, db v17 + WAL, the one-query
 download snapshot, lazy History/Offline lists and the feed polish
 (PLAN_NOTES 2026-12-06; plan + numbers in
@@ -39,8 +41,6 @@ performance batch (PLAN_NOTES 2026-12-04 (3)). The browse feed is
 built from each site's own recent-updates grid — the site's order and
 its live "x minutes ago" labels, anchored at the page's cache-generation
 time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).
-**bully-manga's adapter is dead** since that site's rebuild (0 tiles,
-0 search hits) and awaits its own rewrite.
 
 ## Startup sequence (every session)
 
