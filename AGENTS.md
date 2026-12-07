@@ -180,6 +180,9 @@ Also append lines to [`CHANGELOG.md`](CHANGELOG.md) per batch.
   binaries (DB, screenshots) with `adb exec-out cat`/`adb exec-out
   screencap` instead. Copy the app DB only after `am force-stop` (WAL
   mid-write otherwise).
+- `adb install` refuses a Git Bash `/c/...` path ("failed to stat") — pass
+  the Windows form (`C:/Code/.../app-debug.apk`). On-device paths inside
+  `adb shell` still need `MSYS_NO_PATHCONV=1`.
 - PowerShell from Git Bash eats `$_` unless the whole `-Command` string is
   single-quoted; `wmic` returns nothing on this Windows build.
 
