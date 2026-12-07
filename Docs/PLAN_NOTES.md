@@ -2673,3 +2673,107 @@ intro), `9451beb` (download snapshot), `ac7abe8` (database), `367fdde`
   compilation for everyone — test runs retry until it compiles. Workers
   report honest "not a win" measurements (the upsert seek above); act on
   them instead of committing the plan as written.
+
+## 2026-12-06 (2) — Dates only tighten; background work yields to the reader
+
+Two user reports after v1.9.4. Plan, measurements and the revision log:
+`Docs/BATCH_PLAN_2026-12-06-2.md`.
+
+- **A stored date only ever TIGHTENS (moves earlier), never loosens.**
+  `tightenStamp` (`ChaptersDao.upsertAll`): for an existing chapter row a
+  later incoming date is ignored, an earlier one (an exact time, or a page
+  that admits an older time) replaces it, and no incoming date keeps what
+  was stored. Every path that writes a date for an already-known chapter
+  goes through it — `_applyDetail`, `upsertFromDetail`, the update
+  checker — and the three derive a link's `last_updated_at` from the map
+  `upsertAll` RETURNS (the stored value), never from the adapter's raw
+  `chapters.last.uploadedAt`. Relative labels ("วันนี้", "2 นาที") are
+  anchored at the fetch moment; a refetch of the same chapter is always a
+  worse estimate than the first sighting.
+- **Listing stamps are sticky BEFORE the first paint.** `feed_sticky.dart`:
+  `stickyStamps` / `stickifyItems` read a listing's anchors in one query
+  and write them in one transaction (`FeedAnchorDao.getAll` /
+  `upsertAll`), and `BrowseRepo` runs them per source BEFORE a partial
+  emits, plus in `search()` and `genre()` (they never used to) and in
+  `_recentStamps` (the stale re-check wrote the raw grid stamp into
+  `series_sources` at every app start — the reported reset). A new field
+  that turns a listing stamp into something shown or stored must go
+  through `stickyStamps`.
+- **A day-level tile takes the stored date of its chapter (or a newer
+  one).** `SourceSeries.lastUpdatedIsDayLevel` / `SourceRecentStamp.dayLevel`
+  (bully cards — the site shows nothing finer than "today"), carried onto
+  `BrowseCandidate.dayLevel`: the tile's stamp is a first-sighting upper
+  bound, so when the series link already stores an EARLIER date for the
+  same chapter number OR A NEWER ONE (`SeriesDao.linkDatesForUrls`, one
+  indexed read per listing) that wins (`stickyStamps`). The "newer"
+  half matters because the cached feed page lags the series page — the
+  emulator showed a tile at 945 while its page was already at 949 — and
+  either way the stored date is the freshest KNOWN update. A stored date
+  for an OLDER chapter says nothing and never applies. A card's date is
+  the FRESHEST of listing and stored values (`SearchGroup.lastUpdatedMs`),
+  so without this a late first sighting shadowed the exact time (seen on
+  the emulator: card "just now", its own detail page "11 hours ago").
+  Minute/hour labels never take this path — a date-only 20:00 anchor can
+  be worse than the label.
+- **Day-level cards get their exact time in the same session**
+  (`browse_day_level.dart`, an extension on `BrowseRepo`):
+  - class 5 of `materializeIncompleteGroups`: a day-level card whose
+    chapter has no DATED CHAPTER ROW gets one detail fetch
+    (`needsExactTime` / `fetchExactTime`; one bulk read per source per
+    round through `SeriesDao.datedChapterNumbersForUrls`). The proof is
+    the chapter ROW, never the link date — the grid re-check
+    (`_refreshStale`) writes the link alone with a first-sighting date,
+    and reading that as "we have the time" left nearly every bully card
+    without its exact time (first version, caught before shipping). One
+    fetch per new chapter (a dated row for the tile's chapter or a newer
+    one counts); the 6 h ledger covers failures.
+  - `tightenDayLevelTile`: both `onCardDone` callbacks (backfill + judge)
+    tighten the card's tile the moment a fetch stored a date — the feed
+    had already stamped its tiles seconds earlier, so otherwise the card
+    corrected itself only at the next app start.
+  - `BrowseController.cardVisited`: the card tap in `browse_screen.dart`
+    AWAITS the detail route and tightens + re-enriches on return.
+  New code that writes a series' chapter times must go through one of
+  these three to reach a card the same day.
+- **bully's one exact time is the series header's "อัปเดต" cell**
+  (`dl.d-stats time[datetime]`, `bullySeriesUpdatedMs`), not a chapter row;
+  `parseBullyDetail` gives it to the newest chapter. It is Bangkok wall
+  time with no offset. Live 2026-12-06: One Piece's newest chapter read
+  `2026-11-30T09:12:13` (6.5 days) where the row label said "5 days" — the
+  site's labels are cache-time approximations.
+- **Background work yields while a reader is on screen.** `ForegroundGuard`
+  (`core/foreground_guard.dart`, one instance per container): the three
+  readers `enter()` in `initState` and `exit()` in `dispose` — a depth
+  counter, because a reader→reader handover builds the successor before
+  the predecessor's dispose (the `readerHandsOverSystemBars` window).
+  Jobs `await guard.waitForBackground()` BETWEEN units of work: the feed
+  backfill and the filter judge before each card, `probeOtherSources`
+  before each site, `UpdatesRepo.checkAll` before each link, and the two
+  startup timers in `main.dart` (janitor integrity at 30 s, update check
+  at 45 s) BEFORE they start. Parked jobs resume together 3 s after the
+  last reader closes; nothing is cancelled. The guard is null in unit
+  tests (fast path: an already-completed future). Debug builds log
+  `FGGUARD park` / `FGGUARD release`.
+  - A reader nobody waits on leaves NO timer (the release completer is
+    created lazily) — reader widget tests run under FakeAsync.
+  - `BrowseController` holds its own paint under a reader: page-1
+    partials are dropped and `_replace` awaits the guard before emitting;
+    the `seq` check runs again after the wait, so a superseded held page
+    is still discarded.
+  - In-flight units finish (≤ 6 backfill cards); only the NEXT unit waits.
+- **Measured, not guessed.** One real page parse (desktop JIT,
+  `tool/parse_bench_test.dart`): 8 ms for a ~4,000-node listing, 35 ms +
+  10 ms selector pass for a 484 KB series page with 19,000 nodes — on a
+  phone roughly 2–4× that, once per page, all on the UI isolate (56
+  `html_parser.parse` call sites in 16 files, none offloaded). The page-1
+  feed merges measured ≤ 16 ms for 275 cards (`tool/merge_bench_test.dart`)
+  and were left alone.
+- **The update checker reads one source's numbers + dates**
+  (`ChaptersDao.sourceStamps`); it used to build every Chapter object of
+  the series, all sources, per link.
+- **Not done (open):** HTML parsing off the UI isolate (the structural
+  fix, needs its own batch — Madara's parses are instance methods and the
+  widget-test gate runs them inline, so each engine needs an isolate-path
+  test); the backfill memo is session-only; reader pages and feed covers
+  share one per-host image queue (FIFO); queued downloads keep running
+  while reading.

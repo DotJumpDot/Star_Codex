@@ -85,8 +85,14 @@ time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).
 - **Cadence: after each user-request batch, a big-model review pass**
   re-reads the new code, fixes bugs, and lands one
   `Fix: post-<batch> review pass (big model)` commit (see git history for
-  the pattern). Keep it. Visual QA runs in a vision-capable (Flash)
-  session when the user asks; the big model defers emulator screenshots.
+  the pattern). Keep it.
+- **Emulator QA is run by a `deepseek-worker`, not by the orchestrating
+  model** (user instruction 2026-12-07): build the APK, hand the worker a
+  step-by-step brief — safety rules first (never open the Mix / 18+ /
+  Bookstore tabs or the hamburger drawer, never uninstall, no flutter or
+  git state changes), a vision self-test gate, verified tap coordinates,
+  and a strict report format with verbatim log lines — then review its
+  screenshots and logs yourself and fix what they reveal.
 - **Releases**: tag `v<version>` + GitHub Release with
   `StarCodex-<version>.apk` (release-signed via the out-of-repo keystore).
   Also bump `AboutSection.appVersion` in

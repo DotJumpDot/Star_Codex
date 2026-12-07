@@ -2,6 +2,25 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-07 — Fix + perf: feed dates, startup reading lag, day-level
+  exact times (unreleased on `main`). `15d281e` a stored date now only
+  ever moves EARLIER: bully-manga labels its cards by day only ("today"),
+  and every refresh and app start used to re-stamp those cards as "just
+  updated" (feed anchors are applied before a tile's first paint, the
+  stale re-check no longer writes its re-anchored "now" into the stored
+  series date, and the bully series header's exact update time is used).
+  `7395914` background work yields while a reader is open: the feed
+  backfill, the cross-site probe, the library update sweep and the two
+  startup jobs (30 s cache integrity scan, 45 s update check) park until
+  the reader closes, and the feed paints nothing under it — the reported
+  1–5 minutes of laggy reading right after opening the app.
+  `d172657` day-level cards fetch their series page once per new chapter
+  and show the chapter's real time in the same session (also right after
+  opening the series and coming back; a cached feed page lagging behind
+  the series page is handled too). 670 tests, analyze clean. Emulator
+  pass (worker-run): bully cards read 2–23 hours, no bully card said
+  "just now".
+
 - 2026-12-06 — Release: v1.9.4 — version 1.9.4+37. bully-manga read
   again on top of v1.9.3: the site had been rebuilt on Next.js and the
   old adapter found nothing (no feed cards, no search hits). The adapter
