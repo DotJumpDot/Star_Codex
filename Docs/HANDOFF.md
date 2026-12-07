@@ -350,14 +350,16 @@
 
 ## Project in 3 lines
 
-**Star Codex** = Flutter Android app (Thai-first UI) reading from 7 live
-Thai manga/novel sources in the main feed (5× WordPress-Madara/ts +
-bully-manga custom engine + nekopost API incl. novels) plus a separate
-Doujin 18+ page with 2 more live (ntr-manga, hentaithai) — 9 live in
-total. Reading is streaming like a website; viewed
+**Star Codex** = Flutter Android app (Thai-first UI) reading from 27 live
+Thai sites in five tabs: 11 in the main feed (6× WordPress-Madara/ts +
+madoo + 1668 + bully-manga custom + oremanga custom + nekopost API incl.
+novels), the Search Mix tab (4), a separate Doujin 18+ page (5), the
+Webtoon tab (webtoons.com/th) and the Bookstore tab (6 coin shops' free
+tiers) — all enabled. Reading is streaming like a website; viewed
 pages silently cache as WebP q80, content-hash deduplicated. Navigation:
-left drawer — Browse / Doujin 18+ / Library / History / Offline /
-Settings. Personal local use only — no server, no cloud, no login.
+left drawer — Browse / Mix / Doujin 18+ / Webtoon / Bookstore / Library /
+History / Offline / Settings. Personal local use only — no server, no
+cloud, no login.
 
 ## What to tell the new conversation
 

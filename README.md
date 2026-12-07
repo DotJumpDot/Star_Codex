@@ -6,7 +6,7 @@
 
 **Local-first manga · manhwa · manhua · novel reader for Thai sources**
 
-One app instead of seven websites — read like a site, cache like an app.
+One app instead of 27 websites — read like a site, cache like an app.
 
 [![Latest Release](https://img.shields.io/github/v/release/DotJumpDot/Star_Codex?label=release&logo=github)](https://github.com/DotJumpDot/Star_Codex/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/DotJumpDot/Star_Codex/releases/latest)
@@ -46,7 +46,9 @@ One app instead of seven websites — read like a site, cache like an app.
   site's copy of the same chapter loads instead, badged with its origin
 
 ### Browsing & discovery
-- **All 11 live sources in the main feed** — search everything at once,
+- **27 live sites in five tabs** — the main feed carries 11 (six
+  WordPress-Madara sites, madoo, 1668, oremanga, bully-manga, and
+  nekopost for comics + Thai novels). Search everything at once,
   filter by site, browse per-site genres, sort the results (latest/oldest
   update, most/fewest chapters — latest update by default), and flip
   the feed between ล่าสุด and ยอดนิยม (server-side popularity on the
@@ -56,7 +58,8 @@ One app instead of seven websites — read like a site, cache like an app.
   **Webtoon tab** covers webtoons.com/th (free Originals + Canvas), and
   the **Bookstore tab** puts six Thai coin-shop platforms in one feed
   (kairew, readtoon, pengi, duckki, readrealm, chaply — free chapters
-  only, locked ones are never requested)
+  only, locked ones are never requested). A source belongs to exactly one
+  tab; adult and mixed catalogs never appear in the main feed.
 - **Backup file** — export the library, favorites, categories, reading
   history + progress and settings into ONE small JSON text file and
   restore it on another phone; images and page lists are not included,
@@ -77,10 +80,19 @@ One app instead of seven websites — read like a site, cache like an app.
 - **The feed is the site's own grid** — page 1 of the feed is built from
   each site's "updated recently" homepage grid, so the card order and
   the "x minutes ago" stamps match the website instead of a local guess
+- **Dates only ever age** — a card's age never snaps back to "just now"
+  after a refresh or an app start, even on sites that label chapters by
+  day only ("today"): the series page's exact time is fetched once per
+  new chapter, so the card shows the chapter's real age and keeps it
+- **Reading priority** — background refreshes, cover work and the
+  library update check pause while a chapter is open and resume shortly
+  after you leave the reader, so reading right after opening the app is
+  smooth
 - **Background enrichment** — cards missing dates or covers get them
   filled in automatically from a budgeted detail fetch, no tapping needed;
-  dated cards are re-checked every 6 h, and a card the site's grid lists
-  is refreshed from that label (no extra request)
+  dated cards are re-checked every 6 h, a card the site's grid lists is
+  refreshed from that label (no extra request), and a day-labelled card
+  fetches its series page once per new chapter to pin the exact time
 - **Skeleton loading** — browse cards and series detail pages show
   shape-matching placeholders while they load, never bare spinners
 - **Robust covers** — dead or undecodable (AVIF) covers fall back to
@@ -109,7 +121,7 @@ One app instead of seven websites — read like a site, cache like an app.
 
 ### App
 - **Thai-first UI** with a full English toggle
-- **25 themes** — Stardust, the Monokai family, Nord, Dracula, Tokyo
+- **26 themes** — Stardust, the Monokai family, Nord, Dracula, Tokyo
   Night, Gruvbox, Rosé Pine, Sakura, Solarized and more, plus a
   **true-black OLED family** (white / red / orange / pink / green
   accents on #000000)
@@ -120,30 +132,66 @@ One app instead of seven websites — read like a site, cache like an app.
 
 ## 📖 Sources
 
-Main feed (7 live):
+**27 live sites across five tabs — all of them enabled.** A source belongs
+to exactly one tab; adult and mixed catalogs never appear in the main
+feed.
+
+Main feed (11):
 
 | Site | Content | Adapter |
 |---|---|---|
-| go-manga.com | Manhwa / Manhua / Manga | WordPress-Madara |
-| slow-manga.net | Manhwa / Manga | WordPress-Madara |
-| up-manga.com | Manhwa / Manhua | WordPress-Madara |
-| dark-manga.com | Manhwa | WordPress-Madara |
-| fin-manga.com | Manhwa | WordPress-Madara (ts theme) |
-| bully-manga.com | Manhwa / Manhua | custom static-site engine |
+| go-manga.com | Manhwa / Manhua / Manga | WordPress-Madara (ts) |
+| slow-manga.net | Manhwa / Manga | WordPress-Madara (ts) |
+| up-manga.com | Manhwa / Manhua | WordPress-Madara (ts) |
+| dark-manga.com | Manhwa | WordPress-Madara (ts) |
+| fin-manga.com | Manhwa | WordPress-Madara (ts) |
+| nano-manga.com | Manhwa / Manga | WordPress-Madara (classic) |
+| madoo-manga.com | Manhwa | WordPress-Madara (ts) |
+| 1668manga.com | Manhwa / Manhua | WordPress-Madara (ts) |
+| oremanga.net | Manhwa / Manga | custom (Next.js) |
+| bully-manga.com | Manhwa / Manhua | custom (Next.js) |
 | nekopost.net | Comics + Thai novels (นิยาย) | custom JSON API |
 
-Doujin 18+ page (separate destination — all 4 enabled):
+Search Mix tab (4 — normal + 18+ catalogs, yaoi filtered by default):
 
 | Site | Content | Adapter |
 |---|---|---|
-| ntr-manga.net | Manga (18+) | WordPress-Madara |
-| hentaithai.net | Manga (18+) | custom one-shot engine |
-| doujin-lc.net | Manhwa (18+) | WordPress-Madara (classic) |
-| miku-doujin.com | Manga (18+) | custom one-shot engine |
+| mangary.com | mixed manga / webtoon | Toonary (Next.js) |
+| whytoon.com | mixed, BL-heavy | Toonary (Next.js) |
+| niceoppai.net | mixed manga | custom WordPress |
+| inu-manga.net | manga / manhwa / manhua | WordPress-Madara (ts) |
 
-Cloudflare-blocked sites (dark-manga's whole-site challenge,
-doujin-lc/miku's TLS fingerprinting) are handled by the app's **WAF
-ladder**: the normal stack first, an embedded Chromium network stack
+Doujin 18+ page (5 — separate destination):
+
+| Site | Content | Adapter |
+|---|---|---|
+| ntr-manga.net | Manga (18+) | WordPress-Madara (ts) |
+| doujin-lc.net | Manhwa (18+) | WordPress-Madara (classic) |
+| hentaithai.net | Manga (18+) | custom one-shot |
+| miku-doujin.com | Manga (18+) | custom one-shot |
+| manghaha.com | Manhwa (18+) | custom WordPress |
+
+Webtoon tab (1):
+
+| Site | Content | Adapter |
+|---|---|---|
+| webtoons.com/th | Free Originals + Canvas | custom HTML |
+
+Bookstore tab (6 Thai coin shops — free chapters only, locked ones are
+never requested):
+
+| Site | Content | Adapter |
+|---|---|---|
+| kairew.com | webtoons + novels | custom JSON + Inertia |
+| readtoon.com | webtoons + novels | RSC flight + tRPC |
+| pengi.co | webtoons + novels | Nuxt (nuxtshop) |
+| duckki.net | webtoons + novels | Nuxt (nuxtshop) |
+| readrealm.co | webtoons + novels | JSON API + RSC |
+| chaply.net | webtoons + novels | JSON API |
+
+Cloudflare-blocked sites (dark-manga's whole-site challenge, doujin-lc's
+and miku's TLS fingerprinting, pengi's front) are handled by the app's
+**WAF ladder**: the normal stack first, an embedded Chromium network stack
 (cronet) for fingerprint blocks, and an in-app WebView that clears
 "Just a moment..." challenges automatically.
 

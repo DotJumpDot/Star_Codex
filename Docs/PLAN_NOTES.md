@@ -1217,7 +1217,7 @@ referer pairing, novel estimate. 165 tests green.
   with a check inside it (icon size = dot size - 4, so the check never
   outgrows the ring). BOTH colors are theme-derived (the user asked
   for that explicitly) but reading and read must never be confusable:
-  `tertiary` was probed against all 25 themes and is always distinct
+  `tertiary` was probed against all 26 themes and is always distinct
   from `primary` (min RGB distance 48, contrast >= 5.59 vs background).
   `secondary` was REJECTED for this (nord distance is only 35).
   The ListTile needs `minLeadingWidth: 0` + a small

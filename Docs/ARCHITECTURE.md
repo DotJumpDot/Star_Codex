@@ -18,19 +18,21 @@ StarCodex/
 ├── app/                         the Flutter project (created in Plan Phase 1)
 │   ├── lib/
 │   │   ├── main.dart            bootstrap: db init → settings → MaterialApp
-│   │   ├── app.dart             NavigationShell (Browse/Doujin 18+/Library/History/Offline/Settings)
+│   │   ├── app.dart             NavigationShell (Browse/Mix/Doujin 18+/Webtoon/Bookstore/Library/History/Offline/Settings)
 │   │   ├── core/
 │   │   │   ├── i18n/            th.json / en.json + tiny t() helper
-│   │   │   ├── theme/           M3 dark-first incl. OLED family, Sarabun
+│   │   │   ├── theme/           M3 dark-first incl. the OLED family, bundled Thai-capable fonts
 │   │   │   ├── utils/           title_norm, thai collation, chapter-number parse, jaro_winkler,
 │   │   │   │                    thai.dart (site/relative date parsing — the v1.3.0 date rules)
 │   │   │   └── net/             safe_http (host-validated) + rate_limiter  ← ONLY network door
 │   │   ├── data/
-│   │   │   ├── db.dart + dao/   sqflite, append-only migrations (v1→v8, Plan/02 + PLAN_NOTES)
+│   │   │   ├── db.dart + dao/   sqflite, append-only migrations (v1→v17, Plan/02 + PLAN_NOTES)
 │   │   │   ├── storage/         blob_store / image_pipeline / cache_janitor (Plan/03; big-buffer hashing
 in a bg isolate; GPU band slicer via the native star_codex/image_slice
 channel on a worker thread)
-│   │   │   ├── sources/         source_api + madara/ (ts + classic) + nekopost/ + bully/ + miku/ + hentaithai/
+│   │   │   ├── sources/         source_api + one folder per engine: madara/ (ts + classic),
+│   │   │   │                    nekopost/ bully/ oremanga/ toonary/ manghaha/ niceoppai/ webtoon/
+│   │   │   │                    hentaithai/ miku/ kairew/ readtoon/ nuxtshop/ readrealm/ chaply/
 │   │   │   └── repo/            browse / series / reader / library / updates repos
 │   │   └── ui/                  shell/ browse/ detail/ reader/ library/ downloads/ settings/
 │   ├── assets/i18n/
@@ -76,7 +78,8 @@ tap chapter ─▶ ReaderScreen (ui/reader)
 ```
 query ─▶ browse_repo.search()
            ├─ every active source.search() in parallel (rate-limited per
-           │  host) — 7 in the main feed, 2 on the Doujin page
+           │  host) — the active tab's sites: 11 in the main feed, 4 in the
+           │  Mix tab, 5 on the Doujin page, 1 on Webtoon, 6 on Bookstore
            ├─ normalizeTitle + match (07: exact → alt-title → Jaro-Winkler)
            └▶ grouped cards: one series, N source badges
 open card ─▶ series_repo: series_sources rows (the merge), chapters upserted
@@ -90,7 +93,9 @@ browse_repo.latest()
   │    grid: .chfiv .fivtime (go/dark/fin/up) / .epxdate (slow-manga)
   │    → live relative labels ("2 นาที", "6 ชั่วโมง") = precise stamps
   ├─ page 1 = grid entries (the site's own order) + archive tail, deduped
-  └─ card date = max(listing stamp, DB stamp)  → freshest wins
+  └─ card date = max(listing stamp, DB stamp)  → freshest wins; a
+     day-level tile (bully) takes a stored date for its chapter or a
+     newer one instead (see PLAN_NOTES 2026-12-06 (2))
 background pass (6 h TTL):
   stale card ─▶ grid hit? → write the link stamp (no detail fetch)
               └▶ no hit   → series_repo.refreshDetail (chapters re-stamped)
@@ -102,7 +107,7 @@ Per-site grid support and quirks live in [SOURCES.md](./SOURCES.md).
 
 | Concern | Table(s) |
 |---|---|
-| Sources registry | `sources` (11 seeded rows — 9 live, 2 seeded off behind a Cloudflare block) |
+| Sources registry | `sources` (27 seeded rows, ALL enabled since db v9 — five tab universes) |
 | Merged series | `series` (+ `original_title`, `type`, `origin`) + `series_sources` (+ `tags`, `series_tags`) |
 | Chapters & pages | `chapters`, `chapter_pages`, `chapter_text` (novels) |
 | Blob store index | `blobs` (hash → file, pinned flag, last_access) |
