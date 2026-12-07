@@ -28,7 +28,13 @@ reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
 library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.4
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.4 rewrites the bully-manga adapter for its rebuilt Next.js site
+**Unreleased on `main` since 2026-12-07:** feed dates only ever tighten
+(bully cards stopped resetting to "under a min"), background work parks
+while a reader is open (`ForegroundGuard` — the 1–5 min reading lag right
+after launch), and day-level cards fetch + show their chapter's exact
+time in the same session (`Docs/BATCH_PLAN_2026-12-06-2.md`,
+PLAN_NOTES 2026-12-06 (2); 670 tests). v1.9.4 rewrites the bully-manga
+adapter for its rebuilt Next.js site
 (feed `/genres/all`, search, series pages, reader pages from the site's
 payload) on top of v1.9.3's batch: the search redirect guard, the detail
 intro cap, the oremanga adapter for its rebuilt site, image
