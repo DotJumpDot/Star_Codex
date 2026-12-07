@@ -350,6 +350,77 @@ class SeriesDao {
     return rows.isEmpty ? null : SeriesSource.fromRow(rows.first);
   }
 
+  /// Newest-chapter number + stored date of one source's links, keyed by
+  /// series URL — one indexed read for a whole listing (2026-12-06). A
+  /// listing tile labelled only by DAY is a first-sighting estimate; when
+  /// the same chapter already has a stored date (the series page was
+  /// fetched), that is the tighter one.
+  Future<Map<String, ({double? chapter, int? updatedAt})>> linkDatesForUrls(
+    String sourceId,
+    Iterable<String> urls,
+  ) async {
+    final all = urls.toSet().toList(growable: false);
+    final out = <String, ({double? chapter, int? updatedAt})>{};
+    // SQLite caps bound parameters per statement (999 on older builds).
+    for (var i = 0; i < all.length; i += 500) {
+      final chunk =
+          all.sublist(i, i + 500 < all.length ? i + 500 : all.length);
+      final rows = await db.query(
+        'series_sources',
+        columns: ['source_url', 'last_chapter_number', 'last_updated_at'],
+        where: 'source_id = ? AND source_url IN '
+            '(${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: [sourceId, ...chunk],
+      );
+      for (final r in rows) {
+        final url = r['source_url'] as String;
+        if (out.containsKey(url)) continue; // a (source, url) is one series
+        out[url] = (
+          chapter: (r['last_chapter_number'] as num?)?.toDouble(),
+          updatedAt: r['last_updated_at'] as int?,
+        );
+      }
+    }
+    return out;
+  }
+
+  /// Which of [numbers] have a DATED chapter row on the given links,
+  /// keyed by series URL. Only a real series-page fetch writes chapter
+  /// rows (the feed's grid re-check writes the link alone), so "the
+  /// chapter it shows has a dated row" is the proof that page was
+  /// fetched for that chapter (2026-12-07 — day-level feed tiles).
+  Future<Map<String, Set<double>>> datedChapterNumbersForUrls(
+    String sourceId,
+    Iterable<String> urls,
+    Iterable<int> numbers,
+  ) async {
+    final urlList = urls.toSet().toList(growable: false);
+    final numberList = numbers.toSet().toList(growable: false);
+    final out = <String, Set<double>>{};
+    if (urlList.isEmpty || numberList.isEmpty) return out;
+    // SQLite caps bound parameters per statement (999 on older builds).
+    const chunk = 400;
+    for (var i = 0; i < urlList.length; i += chunk) {
+      final u = urlList.sublist(
+          i, i + chunk < urlList.length ? i + chunk : urlList.length);
+      final rows = await db.rawQuery(
+        'SELECT s.source_url AS url, c.number AS n FROM series_sources s '
+        'JOIN chapters c ON c.series_id = s.series_id '
+        'AND c.source_id = s.source_id '
+        'WHERE s.source_id = ? AND s.source_url IN '
+        '(${List.filled(u.length, '?').join(',')}) '
+        'AND c.number IN (${List.filled(numberList.length, '?').join(',')}) '
+        'AND c.uploaded_at IS NOT NULL',
+        [sourceId, ...u, ...numberList],
+      );
+      for (final r in rows) {
+        out.putIfAbsent(r['url'] as String, () => <double>{})
+            .add((r['n'] as num).toDouble());
+      }
+    }
+    return out;
+  }
+
   /// A (source, url) pair is the strongest series identity — stronger than
   /// any title match (titles drift between listings). Used by
   /// addToLibrary to reuse the existing series row instead of creating a

@@ -113,6 +113,24 @@ Future<void> main() async {
           '<span>18+</span></article>';
       expect(parseBullyCards(html).single.isAdult, isTrue);
     });
+    test('day-level labels are flagged — the cards carry no clock time',
+        () {
+      // A "today" tile is a first-sighting estimate; the flag lets the
+      // feed take a date already stored for the same chapter instead.
+      final items = parseBullyCards(feed, nowMs: now);
+      expect(items.every((s) => s.lastUpdatedIsDayLevel), isTrue);
+      expect(parseBullyRecentStamps(feed, nowMs: now).every((s) => s.dayLevel),
+          isTrue);
+
+      expect(bullyLabelIsDayLevel('วันนี้'), isTrue);
+      expect(bullyLabelIsDayLevel('เมื่อวาน'), isTrue);
+      expect(bullyLabelIsDayLevel('2 วัน'), isTrue);
+      expect(bullyLabelIsDayLevel('3 สัปดาห์'), isTrue);
+      expect(bullyLabelIsDayLevel('18 นาทีที่แล้ว'), isFalse);
+      expect(bullyLabelIsDayLevel('5 ชั่วโมงที่แล้ว'), isFalse);
+      expect(bullyLabelIsDayLevel('เมื่อสักครู่'), isFalse);
+      expect(bullyLabelIsDayLevel(''), isFalse);
+    });
   });
 
   group('parseBullyGenres', () {

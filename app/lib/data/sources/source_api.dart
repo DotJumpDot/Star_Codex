@@ -71,6 +71,7 @@ class SourceRecentStamp {
     this.stampMs, {
     this.coverUrl,
     this.chapterCountHint,
+    this.dayLevel = false,
   });
 
   final String title;
@@ -78,6 +79,9 @@ class SourceRecentStamp {
   final int stampMs;
   final String? coverUrl;
   final int? chapterCountHint;
+
+  /// [SourceSeries.lastUpdatedIsDayLevel].
+  final bool dayLevel;
 }
 
 /// One browsable genre of a source (Plan/08 §2 long-press picker).
@@ -96,6 +100,7 @@ class SourceSeries {
     this.chapterCountHint,
     this.type,
     this.lastUpdatedMs,
+    this.lastUpdatedIsDayLevel = false,
     this.genres = const [],
     this.isAdult = false,
     this.isAi = false,
@@ -112,6 +117,13 @@ class SourceSeries {
   /// RELATIVE label is anchored at the fetch moment — the browse repo
   /// keeps those sticky (`feed_sticky.dart`), adapters never try to.
   final int? lastUpdatedMs;
+
+  /// The listing shows nothing finer than a DAY for this stamp ("today",
+  /// "3 days" — bully-manga): it is a first-sighting upper bound, not a
+  /// time. A date already stored for the SAME chapter is then the tighter
+  /// estimate and wins (`feed_sticky.dart`). Minute/hour labels are
+  /// accurate enough to stand on their own.
+  final bool lastUpdatedIsDayLevel;
 
   /// Genre names carried by the LISTING card itself (Toonary chips —
   /// "Yaoi - มังงะวาย"). Most sources don't put genres on cards; used by
@@ -140,6 +152,7 @@ class SourceSeries {
         chapterCountHint: chapterCountHint,
         type: type,
         lastUpdatedMs: lastUpdatedMs ?? this.lastUpdatedMs,
+        lastUpdatedIsDayLevel: lastUpdatedIsDayLevel,
         genres: genres,
         isAdult: isAdult,
         isAi: isAi,

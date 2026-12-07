@@ -42,6 +42,17 @@ int? bullyStampMs(String? raw, {int? nowMs}) {
   return parseRelativeStamp(s, nowMs: now);
 }
 
+/// Whether a card/row label is only DAY-precise ("วันนี้", "เมื่อวาน",
+/// "N วัน", "N สัปดาห์" …): its stamp is a first-sighting estimate
+/// ([bullyStampMs]), so a stored date for the same chapter is allowed to
+/// tighten it. Minute/hour labels are precise enough to stand alone.
+bool bullyLabelIsDayLevel(String? raw) {
+  final s = raw?.trim() ?? '';
+  if (s == 'วันนี้' || s == 'เมื่อวาน') return true;
+  if (s.isEmpty || s == 'เมื่อสักครู่') return false;
+  return RegExp(r'\d+\s*(วัน|สัปดาห์|เดือน|ปี)').hasMatch(s);
+}
+
 /// The series page's ONE exact time: the stats block's "อัปเดต" cell
 /// renders `<time datetime="2026-12-06T20:53:48">18 นาทีที่แล้ว</time>`
 /// (live 2026-12-06) — the newest chapter's publish time. Chapter ROWS
@@ -100,6 +111,7 @@ List<SourceSeries> parseBullyCards(
         )?.toInt(),
         type: bullyTypeOf(card.querySelector('p.card__meta')?.text),
         lastUpdatedMs: bullyStampMs(dateText, nowMs: nowMs),
+        lastUpdatedIsDayLevel: bullyLabelIsDayLevel(dateText),
         isAdult: _hasAdultBadge(card),
       ),
     );
@@ -411,11 +423,13 @@ List<SourceRecentStamp> parseBullyRecentStamps(
     );
     if (stamp == null) continue;
     final img = card.querySelector('.card__cover img') ?? card.querySelector('img');
+    final dateText = card.querySelector('.card__eps a.card__go span')?.text;
     out.add(
       SourceRecentStamp(
         title,
         url,
         stamp,
+        dayLevel: bullyLabelIsDayLevel(dateText),
         coverUrl: _cleanUrl(img?.attributes['data-src'], baseUrl) ??
             _cleanUrl(img?.attributes['src'], baseUrl),
         chapterCountHint: parseChapterNumber(

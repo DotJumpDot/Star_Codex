@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/foreground_guard.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
+import '../../data/repo/browse_day_level.dart';
 import '../../data/repo/browse_filter_judge.dart';
 import '../../data/repo/browse_merge_isolate.dart';
 import '../../data/repo/browse_repo.dart';
@@ -511,7 +512,10 @@ class BrowseController extends StateNotifier<BrowseState> {
     await _repo.judgeForFilter(
       state.groups,
       state.filters,
-      onCardDone: (_) async => _emitCardDoneSoon(),
+      onCardDone: (done) async {
+        await _repo.tightenDayLevelTile(done);
+        _emitCardDoneSoon();
+      },
     );
   }
 
@@ -684,6 +688,10 @@ class BrowseController extends StateNotifier<BrowseState> {
         await _repo.materializeIncompleteGroups(
           groups,
           onCardDone: (done) async {
+            // A day-level tile first takes the time this fetch stored
+            // for its chapter — a card's date is the FRESHEST of tile
+            // and stored values (2026-12-07).
+            await _repo.tightenDayLevelTile(done);
             await _repo.enrichGroups([done]);
             _emitCardDoneSoon();
           },
@@ -697,6 +705,22 @@ class BrowseController extends StateNotifier<BrowseState> {
         // enrichment/materialization is best-effort
       }
     }());
+  }
+
+  /// The user came back from a series opened off [g] (2026-12-07). The
+  /// detail page stored that series' chapter times; a DAY-level tile on
+  /// the card takes the one for its chapter now instead of at the next
+  /// app start, and the stored row data (status, tags, count) refreshes.
+  /// Best-effort; the group may be stale if the list was replaced
+  /// meanwhile — then nothing visible changes.
+  Future<void> cardVisited(SearchGroup g) async {
+    try {
+      await _repo.tightenDayLevelTile(g);
+      await _repo.enrichGroups([g]);
+      if (mounted) state = state.copyWith();
+    } catch (_) {
+      // best-effort — the next enrichment covers it
+    }
   }
 
   /// How often the background backfill may re-emit the list. Six workers

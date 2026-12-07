@@ -17,6 +17,7 @@ class BrowseCandidate {
     this.chapterCountHint,
     this.type,
     this.lastUpdatedMs,
+    this.dayLevel = false,
     this.isAdult = false,
     this.isAi = false,
     this.listingCountsPaid = false,
@@ -31,6 +32,12 @@ class BrowseCandidate {
   final String? type;
   final int? lastUpdatedMs;
 
+  /// The listing stamp is only DAY-precise
+  /// ([SourceSeries.lastUpdatedIsDayLevel]): a first-sighting estimate
+  /// that a stored date for the same chapter may tighten
+  /// (`browse_day_level.dart`).
+  final bool dayLevel;
+
   /// The listing marked this title 18+ (see `SourceSeries.isAdult`).
   final bool isAdult;
 
@@ -40,6 +47,22 @@ class BrowseCandidate {
   /// The site's listing count includes coin-locked chapters this app never
   /// lists (see `Source.listingChapterCountsPaid`).
   final bool listingCountsPaid;
+
+  /// The same tile with another stamp (the stored-date pass).
+  BrowseCandidate copyWith({int? lastUpdatedMs}) => BrowseCandidate(
+        sourceId: sourceId,
+        referer: referer,
+        url: url,
+        title: title,
+        coverUrl: coverUrl,
+        chapterCountHint: chapterCountHint,
+        type: type,
+        lastUpdatedMs: lastUpdatedMs ?? this.lastUpdatedMs,
+        dayLevel: dayLevel,
+        isAdult: isAdult,
+        isAi: isAi,
+        listingCountsPaid: listingCountsPaid,
+      );
 
   /// Prepared lazily through the title cache — see [_candidateCache].
   TitleCandidate get candidate => _candidateCache(title);

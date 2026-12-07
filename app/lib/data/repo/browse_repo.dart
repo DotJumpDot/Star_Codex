@@ -12,6 +12,7 @@ import '../dao/tags_dao.dart';
 import '../sources/source_api.dart';
 import '../sources/source_registry.dart' show bookstoreSourceIds;
 import '../storage/image_pipeline.dart';
+import 'browse_day_level.dart';
 import 'browse_merge.dart';
 import 'feed_sticky.dart';
 import 'series_repo.dart';
@@ -228,7 +229,14 @@ class BrowseRepo {
   /// keep the raw adapter stamps.
   Future<_SourceResult> _stickify(_SourceResult r) async {
     if (r.error != null || feedAnchors == null) return r;
-    final items = await stickifyItems(feedAnchors, r.source.id, r.items);
+    final items = await stickifyItems(
+      feedAnchors,
+      r.source.id,
+      r.items,
+      // One indexed read: a day-level tile takes the date already stored
+      // for the same chapter over a later first sighting (stickyStamps).
+      storedLinks: (urls) => seriesDao.linkDatesForUrls(r.source.id, urls),
+    );
     return identical(items, r.items)
         ? r
         : _SourceResult(r.source, items, null);
@@ -431,6 +439,15 @@ class BrowseRepo {
   /// chapters; the card shows the stored free count, so a dated+described
   /// coin-shop card with no chapter rows yet is materialized too (bounded
   /// by [maxFreeCountBackfill]).
+  ///
+  /// Class 5 (2026-12-07): a DAY-level tile ("today" — bully-manga's cards
+  /// carry no clock time) whose chapter has no dated chapter row yet gets
+  /// ONE detail fetch, which pins the chapter's exact time. The card
+  /// counts as complete for this once that row exists (only a series-page
+  /// fetch writes chapter rows — the grid re-check writes the link alone),
+  /// so the cost is one fetch per new chapter. Without it a dated bully
+  /// card was "complete" and its exact time was only ever learned if the
+  /// user opened the series (see `browse_day_level.dart`).
   Future<void> materializeIncompleteGroups(
     List<SearchGroup> groups, {
     int budget = 12,
@@ -448,15 +465,23 @@ class BrowseRepo {
     // count bounds the call.
     var capSkipped = 1; // enter the first round
     for (var round = 0; round < 6 && capSkipped > 0; round++) {
-      final pending =
-          <({SearchGroup group, bool crossProbe, bool forceDetail})>[];
+      final pending = <
+          ({
+            SearchGroup group,
+            bool crossProbe,
+            bool forceDetail,
+            bool exactTime,
+          })>[];
       var descriptionBackfill = 0;
       var freeCountBackfill = 0;
+      // Per round: what the class-5 check already read for one source.
+      final dayLevelDates = <String, Future<Map<String, Set<double>>>>{};
       capSkipped = 0;
       for (final g in groups) {
         final crossProbe = g.needsMaterialization;
         var descriptionOnly = false;
         var freeCount = false;
+        var exactTime = false;
         if (!crossProbe) {
           final date = g.lastUpdatedMs;
           final dated = date != null && nowMs - date < staleMs;
@@ -467,7 +492,14 @@ class BrowseRepo {
           // (user report 2026-12-03).
           freeCount = bookstoreSourceIds.contains(g.primary.sourceId) &&
               g.dbChapterCount == null;
-          if (dated && described && !freeCount) {
+          // Class 5 (2026-12-07): a DAY-level tile ("today" — bully) whose
+          // chapter has no dated chapter row yet gets ONE detail fetch,
+          // which pins the chapter's exact time. Complete once that
+          // chapter's row exists — a link date alone is not proof (the
+          // grid re-check writes the link without fetching the page).
+          exactTime =
+              !freeCount && await needsExactTime(g, groups, dayLevelDates);
+          if (!exactTime && dated && described && !freeCount) {
             continue; // complete — nothing to fetch
           }
           if (freeCount && freeCountBackfill >= maxFreeCountBackfill) {
@@ -475,7 +507,7 @@ class BrowseRepo {
             capSkipped++;
             continue;
           }
-          descriptionOnly = dated && !described; // class 3 (see doc above)
+          descriptionOnly = !exactTime && dated && !described; // class 3
           if (descriptionOnly &&
               descriptionBackfill >= maxDescriptionBackfill) {
             // Over the cap — left UNMEMOIZED so the next round picks it
@@ -494,6 +526,7 @@ class BrowseRepo {
           group: g,
           crossProbe: crossProbe,
           forceDetail: freeCount,
+          exactTime: exactTime,
         ));
       }
       if (pending.isEmpty) return;
@@ -519,6 +552,8 @@ class BrowseRepo {
               // Straight to the detail: the free-count backfill needs the
               // chapter rows, not a grid stamp shortcut.
               seriesId = await seriesRepo.refreshDetail(g);
+            } else if (rec.exactTime) {
+              seriesId = await fetchExactTime(g);
             } else {
               seriesId = await _refreshStale(g, source);
             }
@@ -689,9 +724,15 @@ class BrowseRepo {
       // the grid does not link to a series URL cannot be keyed — raw.
       final linked = [
         for (final e in stamps)
-          if (e.url.isNotEmpty) (url: e.url, hint: e.chapterCountHint, stamp: e.stampMs),
+          if (e.url.isNotEmpty)
+            (url: e.url, hint: e.chapterCountHint, stamp: e.stampMs, dayLevel: e.dayLevel),
       ];
-      final adjusted = await stickyStamps(feedAnchors, source.id, linked);
+      final adjusted = await stickyStamps(
+        feedAnchors,
+        source.id,
+        linked,
+        storedLinks: (urls) => seriesDao.linkDatesForUrls(source.id, urls),
+      );
       for (final e in stamps) {
         final norm = normalizeTitle(e.title);
         final stamp = e.url.isEmpty ? e.stampMs : adjusted[e.url];
@@ -749,6 +790,7 @@ class BrowseRepo {
             chapterCountHint: item.chapterCountHint,
             type: item.type,
             lastUpdatedMs: item.lastUpdatedMs,
+            dayLevel: item.lastUpdatedIsDayLevel,
             isAdult: item.isAdult,
             isAi: item.isAi,
             // Coin-shop listings count LOCKED chapters (decision D hides

@@ -361,20 +361,30 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                                 final id? when heroFirst[id] == i => id,
                                 _ => null,
                               },
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  // Detail opens from a browse card too
-                                  // (doc 09): the row materializes on load
-                                  // via the controller's DetailKey.forGroup
-                                  // (the previous nested-ProviderScope
-                                  // override tripped riverpod's dependency
-                                  // check — see PLAN_NOTES on-device QA).
-                                  builder: (_) => DetailScreen.fromGroup(
-                                    visible[i],
-                                    heroSeriesId: visible[i].dbSeriesId,
+                              onTap: () async {
+                                final group = visible[i];
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    // Detail opens from a browse card too
+                                    // (doc 09): the row materializes on load
+                                    // via the controller's DetailKey.forGroup
+                                    // (the previous nested-ProviderScope
+                                    // override tripped riverpod's dependency
+                                    // check — see PLAN_NOTES on-device QA).
+                                    builder: (_) => DetailScreen.fromGroup(
+                                      group,
+                                      heroSeriesId: group.dbSeriesId,
+                                    ),
                                   ),
-                                ),
-                              ),
+                                );
+                                // Back on the feed: the series page just
+                                // stored this series' chapter times — a
+                                // day-level tile on the card takes the one
+                                // for its chapter now (2026-12-07).
+                                if (context.mounted) {
+                                  await controller.cardVisited(group);
+                                }
+                              },
                               onLongPress: () =>
                                   _quickActions(context, visible[i]),
                             ),
