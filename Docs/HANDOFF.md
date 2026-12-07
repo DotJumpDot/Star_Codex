@@ -1,16 +1,17 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-07 (unreleased on `main`: feed dates only
-> tighten, background work yields while a reader is open, day-level cards
-> show their chapter's real time — on top of v1.9.4's bully adapter
-> rewrite). Written originally
+> Last updated 2026-12-07 (v1.9.5 RELEASED — feed dates only tighten,
+> background work yields while a reader is open, day-level cards show
+> their chapter's real time — on top of v1.9.4's bully adapter rewrite).
+> Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **Unreleased on `main` (2026-12-07, 670 tests, analyze clean) —
-  follow-up batch, plan `Docs/BATCH_PLAN_2026-12-06-2.md`.** `15d281e`
+- **v1.9.5 (2026-12-07, versionCode 38, 670 tests, analyze clean) —
+  RELEASED.** Ships the follow-up batch (plan
+  `Docs/BATCH_PLAN_2026-12-06-2.md`). `15d281e`
   feed dates only tighten: bully cards stop resetting to "under a min"
   after a refresh or an app start (anchors apply before a tile's first
   paint, the stale re-check no longer re-anchors stored dates, the bully
@@ -24,8 +25,9 @@
   launches, never "เมื่อสักครู่"; the DB holds the exact link times and
   17/20 anchors tightened in-session (the 3 cached-feed-lag cases are
   covered by the newer-chapter rule — simulated 20/20 on the pulled DB);
-  reader parks/release and no Flutter exceptions. **v1.9.5 not cut yet** —
-  say the word.
+  reader parks/release and no Flutter exceptions. Release-signed
+  `StarCodex-1.9.5.apk`, SHA-256
+  `f977c8e4f74f33d4f2d504563f60417f41eb9151919745952497aabf5d15df4c`.
 - **v1.9.4 (2026-12-06, versionCode 37, 622 tests, analyze clean) —
   RELEASED.** bully-manga reads again after its site rebuild: new adapter
   (`ac3b8b1`, docs `59e8bae`) — feed `/genres/all` + page paths, search,

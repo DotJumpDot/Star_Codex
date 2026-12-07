@@ -2,6 +2,24 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-07 — Release: v1.9.5 — version 1.9.5+38. Fix + performance
+  release on top of v1.9.4. FIX: Bully Manga cards no longer reset to
+  "just updated" after a refresh or an app start — the site labels its
+  chapters by day only ("today"), and a stored date now only ever moves
+  earlier (feed anchors apply before a card's first paint; the background
+  re-check no longer re-anchors stored dates; the series page's exact
+  update time is used). FIX: feed cards from day-labelled sites now show
+  the chapter's real time in the same session — the series page is
+  fetched once per new chapter and its exact time reaches the card
+  immediately (also right after opening a series and coming back), and a
+  cached feed page lagging behind the series page is handled. PERF:
+  background work (the feed's backfill, cross-site probes, the library
+  update check and the two startup jobs — a cache scan at 30 s and the
+  update check at 45 s) pauses while a chapter is open and resumes a few
+  seconds after it closes, and the feed does not repaint under a reader —
+  this was the 1–5 minutes of laggy page turns right after opening the
+  app. 670 tests green, analyze clean.
+
 - 2026-12-07 — Fix + perf: feed dates, startup reading lag, day-level
   exact times (unreleased on `main`). `15d281e` a stored date now only
   ever moves EARLIER: bully-manga labels its cards by day only ("today"),

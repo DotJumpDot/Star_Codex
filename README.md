@@ -157,7 +157,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.9.4](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.4).
+See [what changed in v1.9.5](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.5).
 
 ## 🛠️ Tech stack
 
