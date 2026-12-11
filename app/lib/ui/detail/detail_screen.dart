@@ -149,6 +149,21 @@ class _Menu extends ConsumerWidget {
     Future<void> onSelected(String action) async {
       final container = ProviderScope.containerOf(context);
       switch (action) {
+        case 'refresh':
+          // Force re-fetch of every linked source (user request
+          // 2026-12-11): the page keeps a link cached for 12 h, so a
+          // chapter the feed already shows can be missing here.
+          final ok = await container
+              .read(detailControllerProvider(controllerKey).notifier)
+              .refresh();
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                t(context, ok ? 'detail.refreshed' : 'detail.refresh_failed'),
+              ),
+            ),
+          );
         case 'probe':
           final added = await container
               .read(detailControllerProvider(controllerKey).notifier)
@@ -180,31 +195,55 @@ class _Menu extends ConsumerWidget {
       }
     }
 
+    final scheme = Theme.of(context).colorScheme;
     return PopupMenuButton<String>(
       onSelected: onSelected,
+      // The stock popup sits one subtle tone off the (OLED) page and read
+      // as the same black panel (user report 2026-12-11): lift it a tone
+      // with an accent tint, give it a visible border, widen it, and put
+      // a divider between every action.
+      color: Color.alphaBlend(
+        scheme.primary.withValues(alpha: 0.10),
+        scheme.surfaceContainerHighest,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: scheme.outline),
+      ),
+      constraints: const BoxConstraints(minWidth: 250, maxWidth: 320),
       itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'refresh',
+          child: Text(t(context, 'detail.menu.refresh')),
+        ),
+        const PopupMenuDivider(height: 9),
         PopupMenuItem(
           value: 'probe',
           child: Text(t(context, 'detail.menu.find_other')),
         ),
+        const PopupMenuDivider(height: 9),
         PopupMenuItem(
           value: 'open',
           child: Text(t(context, 'detail.menu.open_site')),
         ),
+        const PopupMenuDivider(height: 9),
         PopupMenuItem(
           value: 'copy',
           child: Text(t(context, 'detail.menu.copy_link')),
         ),
         if (!hideMerge) ...[
+          const PopupMenuDivider(height: 9),
           PopupMenuItem(
             value: 'merge',
             child: Text(t(context, 'detail.menu.merge')),
           ),
-          if (current.links.length > 1)
+          if (current.links.length > 1) ...[
+            const PopupMenuDivider(height: 9),
             PopupMenuItem(
               value: 'split',
               child: Text(t(context, 'detail.menu.split')),
             ),
+          ],
         ],
       ],
     );

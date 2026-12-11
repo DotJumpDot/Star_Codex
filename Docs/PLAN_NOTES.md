@@ -2777,3 +2777,31 @@ Two user reports after v1.9.4. Plan, measurements and the revision log:
   test); the backfill memo is session-only; reader pages and feed covers
   share one per-host image queue (FIFO); queued downloads keep running
   while reading.
+
+## 2026-12-11 — Detail page ⋯ → รีเฟรช (force re-fetch)
+
+User report: the feed shows a chapter 2–3 minutes after it lands, but
+the series detail page still lists the old chapters and there was no
+way to reload it. Cause: `SeriesRepo.load` re-fetches a link only when
+it has no chapters or is older than `chapterRefreshAfter` (12 h), so a
+fresh-but-stale link kept its cached chapter list all day.
+
+- **`SeriesRepo.refresh(id)`** fetches EVERY linked source
+  unconditionally, applies the detail, then rebuilds the VM from the
+  DB. `load()` keeps its 12 h gate — the menu action is the explicit
+  override, so opening a series still costs one fetch per stale link,
+  not one per visit. The parallel fetch block is shared as
+  `_fetchLinks`; one failing source keeps what is in the DB (doc 09).
+- **`DetailController.refresh()`** keeps the painted VM on screen (no
+  skeleton flash), swaps in the fresh one when it lands, and returns
+  false on failure — a failed refresh never blanks the page. The ⋯ menu
+  shows `detail.refreshed` / `detail.refresh_failed`.
+- **⋯ menu styling** (same user request): the stock M3 popup sat one
+  subtle tone off the OLED page and read as the same black panel. It is
+  now `alphaBlend(primary 10%, surfaceContainerHighest)`, outlined with
+  `colorScheme.outline`, 250–320 px wide, with a `PopupMenuDivider`
+  between every action.
+- Tests: `series_repo_test` ("SeriesRepo.refresh" group — a FRESH link
+  is re-fetched and a just-landed chapter appears; a failing source
+  keeps the stored chapters) and `detail_refresh_menu_test` (opens the
+  ⋯ menu, taps รีเฟรช, the new chapter row and the snackbar appear).

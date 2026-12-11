@@ -306,6 +306,63 @@ void main() {
     });
   });
 
+  group('SeriesRepo.refresh (detail ⋯ menu, 2026-12-11)', () {
+    test('re-fetches a FRESH link and picks up the chapter that just landed',
+        () async {
+      final a = FakeSource('slow-manga');
+      final seriesId = await seedSeries(a, _detailA);
+      // seedSeries stamps fetchedAt=now, so load() trusts the 12 h cache.
+      final before = await repoWith([a]).load(seriesId);
+      expect(a.detailCalls, 0);
+      expect(before.chaptersByNumber.keys, isNot(contains(4.0)));
+
+      // The site gained chapter 4 minutes after the feed already showed it.
+      a.details['https://slow-manga.net/nano/'] = const SourceSeriesDetail(
+        title: 'Nano Machine',
+        chapters: [
+          SourceChapter(
+              url: 'https://slow-manga.net/nano/1',
+              title: 'ตอนที่ 1',
+              number: 1),
+          SourceChapter(
+              url: 'https://slow-manga.net/nano/2',
+              title: 'ตอนที่ 2',
+              number: 2),
+          SourceChapter(
+              url: 'https://slow-manga.net/nano/3',
+              title: 'ตอนที่ 3',
+              number: 3),
+          SourceChapter(
+              url: 'https://slow-manga.net/nano/4',
+              title: 'ตอนที่ 4',
+              number: 4),
+        ],
+      );
+
+      final after = await repoWith([a]).refresh(seriesId);
+      expect(a.detailCalls, 1, reason: 'refresh bypasses the 12 h TTL');
+      expect(after.chaptersByNumber.keys, contains(4.0));
+      expect(
+        (await seriesDao.sourceLinkByUrl(
+          seriesId,
+          'slow-manga',
+          'https://slow-manga.net/nano/',
+        ))!
+            .lastChapterNumber,
+        4,
+      );
+    });
+
+    test('one failing source keeps the stored chapters (doc 09)', () async {
+      final a = FakeSource('slow-manga');
+      final seriesId = await seedSeries(a, _detailA);
+      a.error = 'cloudflare';
+      final vm = await repoWith([a]).refresh(seriesId);
+      expect(a.detailCalls, 1);
+      expect(vm.chaptersBySource['slow-manga'], hasLength(3));
+    });
+  });
+
   group('SeriesRepo.probeOtherSources', () {
     test('merge-hit links the other source; owner-guard skips foreign rows',
         () async {

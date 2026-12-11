@@ -350,25 +350,56 @@ class SeriesRepo {
     }
     String? descriptionSourceId;
     if (staleLinks.isNotEmpty) {
-      final suppliedList = await Future.wait([
-        for (final link in staleLinks)
-          () async {
-            try {
-              final detail = await sourceById(link.sourceId)!
-                  .detail(link.sourceUrl);
-              return await _applyDetail(seriesId, link, detail, now);
-            } catch (_) {
-              return null; // unreachable source: keep what's in the DB
-            }
-          }(),
-      ]);
-      for (final supplied in suppliedList) {
-        descriptionSourceId ??= supplied;
-      }
+      descriptionSourceId = await _fetchLinks(seriesId, staleLinks, now);
     }
 
     final fresh = await seriesDao.sourcesOf(seriesId);
     return _buildVm(seriesId, fresh, descriptionSourceId: descriptionSourceId);
+  }
+
+  /// Force re-fetch of EVERY linked source (detail pull-to-refresh, user
+  /// request 2026-12-11). [load] only refreshes links older than
+  /// [chapterRefreshAfter], so a chapter the feed already shows minutes
+  /// after it lands can stay invisible on the detail page for up to 12 h
+  /// — and there was no way to reload it. Unconditional here; a failing
+  /// source still keeps what's in the DB (doc 09).
+  Future<SeriesDetailVm> refresh(int seriesId) async {
+    final links = await seriesDao.sourcesOf(seriesId);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final descriptionSourceId = await _fetchLinks(seriesId, [
+      for (final link in links)
+        if (sourceById(link.sourceId) != null) link,
+    ], now);
+    final fresh = await seriesDao.sourcesOf(seriesId);
+    return _buildVm(seriesId, fresh, descriptionSourceId: descriptionSourceId);
+  }
+
+  /// Fetch each link's detail in PARALLEL and apply it — different hosts
+  /// don't share a rate-limit gate, and a serial loop multiplied the open
+  /// latency by the number of sources. Returns the source id that supplied
+  /// the (longer) description. One failing source never blanks the screen.
+  Future<String?> _fetchLinks(
+    int seriesId,
+    Iterable<SeriesSource> links,
+    int nowMs,
+  ) async {
+    final suppliedList = await Future.wait([
+      for (final link in links)
+        () async {
+          try {
+            final detail = await sourceById(link.sourceId)!
+                .detail(link.sourceUrl);
+            return await _applyDetail(seriesId, link, detail, nowMs);
+          } catch (_) {
+            return null; // unreachable source: keep what's in the DB
+          }
+        }(),
+    ]);
+    String? descriptionSourceId;
+    for (final supplied in suppliedList) {
+      descriptionSourceId ??= supplied;
+    }
+    return descriptionSourceId;
   }
 
   Future<SeriesDetailVm> _buildVm(

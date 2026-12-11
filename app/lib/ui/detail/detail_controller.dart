@@ -77,6 +77,29 @@ class DetailController extends StateNotifier<AsyncValue<SeriesDetailVm>> {
 
   Future<void> retry() => load();
 
+  /// Force re-fetch of every linked source (detail ⋯ menu → รีเฟรช, user
+  /// request 2026-12-11): [load] keeps a link cached for 12 h, so a
+  /// chapter that appeared on the feed minutes ago stayed invisible here
+  /// and there was no way to re-fetch. Unlike [load] the painted VM stays
+  /// on screen (no skeleton flash) and is replaced when the fetch lands;
+  /// a failed refresh keeps the old one and reports false.
+  Future<bool> refresh() async {
+    if (state.valueOrNull == null) {
+      await load();
+      return state.hasValue;
+    }
+    try {
+      final id = await _ensureId();
+      final vm = await _emit(repo.refresh(id));
+      if (!mounted) return true;
+      state = AsyncValue.data(vm);
+      return true;
+    } catch (e, st) {
+      if (kDebugMode) debugPrint('DETAIL REFRESH FAIL: $e\n$st');
+      return false; // keep the painted snapshot
+    }
+  }
+
   /// Re-read ONLY the per-chapter progress rows and patch them into the
   /// current VM. Called when the reader closes (user request
   /// 2026-10-22: the chapter list must show "on reading" / "read" as
