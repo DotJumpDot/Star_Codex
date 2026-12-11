@@ -2,6 +2,16 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-11 — Release: v1.9.6 — version 1.9.6+39. The series detail
+  page has a **รีเฟรช** action in its ⋯ menu: it force re-fetches every
+  linked site, so a chapter the feed already shows (2–3 minutes old)
+  appears on the detail page immediately instead of waiting out the
+  12 h link cache — and there was previously no way to reload the page
+  at all. A failed refresh keeps the painted page (no blank screen), a
+  successful one shows "อัปเดตข้อมูลแล้ว". The ⋯ menu itself is easier
+  to see: tinted and outlined against the page, wider, with a divider
+  between actions. 673 tests green, analyze clean.
+
 - 2026-12-07 — Release: v1.9.5 — version 1.9.5+38. Fix + performance
   release on top of v1.9.4. FIX: Bully Manga cards no longer reset to
   "just updated" after a refresh or an app start — the site labels its
