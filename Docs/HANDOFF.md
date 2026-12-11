@@ -1,14 +1,26 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-07 (v1.9.5 RELEASED — feed dates only tighten,
-> background work yields while a reader is open, day-level cards show
-> their chapter's real time — on top of v1.9.4's bully adapter rewrite).
-> Written originally
+> Last updated 2026-12-11 (v1.9.6 RELEASED — the detail page's ⋯ menu
+> has Refresh, a force re-fetch of every linked source that bypasses the
+> 12 h link cache, plus a clearer menu panel — on top of v1.9.5's feed
+> dates + reader yield). Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **v1.9.6 (2026-12-11, versionCode 39, 673 tests, analyze clean) —
+  RELEASED.** The series detail page's ⋯ menu has **Refresh**
+  (`4129d28`): `SeriesRepo.refresh` force-fetches every linked source,
+  bypassing `load()`'s 12 h link cache, so a chapter the feed already
+  shows appears on the detail page immediately — previously there was
+  no way to reload the page at all. The painted VM stays on screen
+  during the fetch; a failure keeps it (snackbar: updated / couldn't
+  refresh). The ⋯ panel is tinted + outlined against the page, 250–320
+  px wide, with dividers between actions. Tests: `series_repo_test`
+  refresh group + `detail_refresh_menu_test`. Release-signed
+  `StarCodex-1.9.6.apk`, SHA-256
+  `d3606956c2dd8b2cecad1aaa90ae0a16243adc621712cfa1759d544a18e1085e`.
 - **v1.9.5 (2026-12-07, versionCode 38, 670 tests, analyze clean) —
   RELEASED.** Ships the follow-up batch (plan
   `Docs/BATCH_PLAN_2026-12-06-2.md`). `15d281e`

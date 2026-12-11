@@ -84,6 +84,10 @@ One app instead of 27 websites — read like a site, cache like an app.
   after a refresh or an app start, even on sites that label chapters by
   day only ("today"): the series page's exact time is fetched once per
   new chapter, so the card shows the chapter's real age and keeps it
+- **Refresh a series on demand** — the detail page's ⋯ menu re-fetches
+  every linked site immediately, so a chapter the feed already shows
+  appears without waiting out the 12 h link cache; the menu panel is
+  tinted and outlined so it stands out from the page
 - **Reading priority** — background refreshes, cover work and the
   library update check pause while a chapter is open and resume shortly
   after you leave the reader, so reading right after opening the app is
@@ -205,7 +209,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.9.5](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.5).
+See [what changed in v1.9.6](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.6).
 
 ## 🛠️ Tech stack
 
@@ -219,7 +223,7 @@ See [what changed in v1.9.5](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **670 tests**, `flutter analyze` clean
+- **673 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 

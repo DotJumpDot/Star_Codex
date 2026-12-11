@@ -26,9 +26,15 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.5
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.6
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.5 ships the 2026-12-07 fixes: feed dates only ever tighten (bully
+v1.9.6 adds the series detail page's ⋯ → Refresh action: it force
+re-fetches every linked source, bypassing the 12 h link cache, so a
+chapter the feed already shows appears immediately (there was no way to
+reload the page before); a failed refresh keeps the painted page. The ⋯
+panel is tinted + outlined against the page, wider, with dividers
+(PLAN_NOTES 2026-12-11; 673 tests). v1.9.5 ships the 2026-12-07 fixes:
+feed dates only ever tighten (bully
 cards stopped resetting to "under a min"), background work parks while a
 reader is open (`ForegroundGuard` — the 1–5 min reading lag right after
 launch), and day-level cards fetch + show their chapter's exact time in
