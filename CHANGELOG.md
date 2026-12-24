@@ -2,6 +2,17 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-24 — Release: v1.9.7 — version 1.9.7+40. The download queue
+  runs two chapters at the same time instead of finishing one whole
+  chapter before starting the next, so a batch download (unread / next
+  10 / all / picked chapters in the detail page's download sheet)
+  finishes about twice as fast and the Offline tab shows two chapters
+  progressing together. The queue row was re-laid out: the series title
+  gets the first line to itself and the chapter ("ตอนที่ N") sits on the
+  right of the page-progress line below, so a long title no longer
+  ellipsizes the chapter away; queued rows read "รอคิว" instead of
+  "0/0 หน้า". 674 tests green, analyze clean.
+
 - 2026-12-11 — Release: v1.9.6 — version 1.9.6+39. The series detail
   page has a **รีเฟรช** action in its ⋯ menu: it force re-fetches every
   linked site, so a chapter the feed already shows (2–3 minutes old)
