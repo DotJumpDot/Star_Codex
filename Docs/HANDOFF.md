@@ -1,14 +1,25 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-11 (v1.9.6 RELEASED — the detail page's ⋯ menu
-> has Refresh, a force re-fetch of every linked source that bypasses the
-> 12 h link cache, plus a clearer menu panel — on top of v1.9.5's feed
-> dates + reader yield). Written originally
+> Last updated 2026-12-24 (v1.9.7 RELEASED — the download queue runs 2
+> chapters at the same time and the queue row puts the chapter on the
+> right of the page-progress line — on top of v1.9.6's detail Refresh
+> action). Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **v1.9.7 (2026-12-24, versionCode 40, 674 tests, analyze clean) —
+  RELEASED.** `091bf2d`: `DownloadsRepo.tick` runs up to
+  `maxConcurrentChapters = 2` chapters per pass (shared 2-slot page
+  pool + per-host image gate unchanged; reading still outranks
+  downloads), so a batch download from the detail sheet finishes ~2×
+  faster and the Offline tab shows two chapters progressing. The queue
+  row: title = series title only; second line = page progress (or
+  queued/loading/failed) on the left and "ตอนที่ N" on the right, bar
+  under it; queued rows say "รอคิว" instead of "0/0 หน้า". Test:
+  `downloads_repo_test` concurrency test. Release-signed
+  `StarCodex-1.9.7.apk` (SHA-256 in the release notes).
 - **v1.9.6 (2026-12-11, versionCode 39, 673 tests, analyze clean) —
   RELEASED.** The series detail page's ⋯ menu has **Refresh**
   (`4129d28`): `SeriesRepo.refresh` force-fetches every linked source,

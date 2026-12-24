@@ -26,9 +26,14 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.6
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.7
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.6 adds the series detail page's ⋯ → Refresh action: it force
+v1.9.7: the download queue runs 2 chapters at the same time (it used to
+finish one whole chapter before starting the next — batch download is
+about 2× faster), and the queue row shows the chapter on the right of
+the page-progress line instead of at the end of the title, where a long
+title ellipsized it away (PLAN_NOTES 2026-12-24; 674 tests). v1.9.6
+adds the series detail page's ⋯ → Refresh action: it force
 re-fetches every linked source, bypassing the 12 h link cache, so a
 chapter the feed already shows appears immediately (there was no way to
 reload the page before); a failed refresh keeps the painted page. The ⋯

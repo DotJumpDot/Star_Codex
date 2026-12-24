@@ -120,8 +120,9 @@ One app instead of 27 websites — read like a site, cache like an app.
 - **Self-cleaning cache** — 5 GB LRU by default, configurable, nothing to
   manage
 - **Pinned downloads** — pick chapter ranges (even from a specific site)
-  with size estimates; capped by a configurable 20 GB quota; the Offline
-  tab only lists files that are really on disk
+  with size estimates; capped by a configurable 20 GB quota; two chapters
+  download at the same time and the queue shows each one's page progress;
+  the Offline tab only lists files that are really on disk
 
 ### App
 - **Thai-first UI** with a full English toggle
@@ -209,7 +210,7 @@ Requires Android 7.0+ (API 24).
 > **Upgrading from a debug/test build?** Uninstall it first — release
 > builds are signed with a different key.
 
-See [what changed in v1.9.6](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.6).
+See [what changed in v1.9.7](https://github.com/DotJumpDot/Star_Codex/releases/tag/v1.9.7).
 
 ## 🛠️ Tech stack
 
@@ -223,7 +224,7 @@ See [what changed in v1.9.6](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **673 tests**, `flutter analyze` clean
+- **674 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 
