@@ -1,14 +1,24 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-24 (v1.9.7 RELEASED — the download queue runs 2
-> chapters at the same time and the queue row puts the chapter on the
-> right of the page-progress line — on top of v1.9.6's detail Refresh
-> action). Written originally
+> Last updated 2026-12-24 (v1.9.8 RELEASED — parallel downloads setting
+> 1–10, delete on queue rows, paused rows look stopped, pause-all flips
+> to resume-all). Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **v1.9.8 (2026-12-24, versionCode 41, 674 tests, analyze clean) —
+  RELEASED.** `downloads_parallel` setting (1–10, default 3; slider in
+  Downloads & storage); `DownloadsRepo.tick` reads it and runs that many
+  chapters per pass; `ReaderRepo.fetchPageForDownload` bypasses the
+  reader's 2-slot `TaskQueue` (per-host image gate still caps traffic;
+  page loop awaits `ForegroundGuard.waitForBackground()` so reading parks
+  the queue). Queue rows: delete (✕) button on running/queued/paused,
+  `hasRow` stops a deleted running chapter after the current page; paused
+  rows' bars stop animating and read `offline.paused` when no page list
+  yet; `resumeAll` + the app-bar pause-all ↔ resume-all button. Release
+  commit `fcde9c8`, signed `StarCodex-1.9.8.apk`.
 - **v1.9.7 (2026-12-24, versionCode 40, 674 tests, analyze clean) —
   RELEASED.** `091bf2d`: `DownloadsRepo.tick` runs up to
   `maxConcurrentChapters = 2` chapters per pass (shared 2-slot page
