@@ -16,50 +16,79 @@ class QueueSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(downloadsControllerProvider.notifier);
+    final theme = Theme.of(context);
     return Column(
       children: [
         for (final row in rows)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.download_outlined),
-            title: Text(
-              '${row.seriesTitle} · ${t(context, 'history.chapter')} '
-              '${formatChapterNumber(row.number)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (row.state == 'error' && row.error != null)
-                  Text(
-                    t(context, 'offline.failed'),
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 11),
-                  )
-                else if (row.isNovel)
-                  Text(t(context, 'offline.novel_progress'),
-                      style: Theme.of(context).textTheme.labelSmall)
-                else ...[
-                  Text(
-                    tFmt(context, 'offline.page_progress', {
-                      'done': '${row.pagesDone}',
-                      'total': '${row.pagesTotal}',
-                    }),
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                  LinearProgressIndicator(
-                    value: row.pagesTotal == 0
-                        ? null
-                        : (row.pagesDone / row.pagesTotal)
-                            .clamp(0.0, 1.0),
-                    minHeight: 3,
-                  ),
-                ],
-              ],
-            ),
-            trailing: _trailing(context, ref, controller, row),
+          Builder(
+            builder: (context) {
+              final failed = row.state == 'error' && row.error != null;
+              // Progress / status on the LEFT of the second line, the
+              // chapter on the RIGHT: the old title line
+              // "Series · ตอนที่ N" ellipsized the chapter away on long
+              // titles (user report 2026-12-11).
+              final progress = failed
+                  ? t(context, 'offline.failed')
+                  : row.isNovel
+                      ? t(context, 'offline.novel_progress')
+                      : row.pagesTotal > 0
+                          ? tFmt(context, 'offline.page_progress', {
+                              'done': '${row.pagesDone}',
+                              'total': '${row.pagesTotal}',
+                            })
+                          : row.state == 'queued'
+                              ? t(context, 'offline.queued')
+                              : t(context, 'common.loading');
+              final showBar = !failed && !row.isNovel;
+              return ListTile(
+                dense: true,
+                leading: const Icon(Icons.download_outlined),
+                title: Text(
+                  row.seriesTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            progress,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: failed ? theme.colorScheme.error : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${t(context, 'history.chapter')} '
+                          '${formatChapterNumber(row.number)}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (showBar) ...[
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(
+                        value: row.pagesTotal == 0
+                            ? null
+                            : (row.pagesDone / row.pagesTotal)
+                                .clamp(0.0, 1.0),
+                        minHeight: 3,
+                      ),
+                    ],
+                  ],
+                ),
+                trailing: _trailing(context, ref, controller, row),
+              );
+            },
           ),
       ],
     );

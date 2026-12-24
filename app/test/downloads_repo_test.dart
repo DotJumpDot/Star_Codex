@@ -1,4 +1,4 @@
-import 'dart:async' show StreamController;
+import 'dart:async' show Completer, StreamController;
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -162,6 +162,65 @@ void main() {
     expect(got, isNotEmpty);
     expect(got.last.hasActive, isFalse);
     await sub.cancel();
+  });
+
+  test('tick runs 2 chapters at once, then the next pass takes the rest '
+      '(2026-12-11)', () async {
+    final gate = Completer<void>();
+    final started = <String>{};
+    final blocking = ReaderRepo(
+      sources: [source],
+      seriesDao: seriesDao,
+      chaptersDao: chaptersDao,
+      blobs: blobs,
+      pipeline: ImagePipeline(
+        http: SafeHttp(
+          rateLimiter: RateLimiter(seed: 1),
+          fetcher: (uri, options) async {
+            started.add(uri.toString());
+            if (!gate.isCompleted) await gate.future;
+            return Response<List<int>>(
+              requestOptions: RequestOptions(path: uri.toString()),
+              statusCode: 200,
+              data: fakePng(uri.toString().hashCode & 0xFF, 500),
+            );
+          },
+        ),
+        blobs: blobs,
+        compressor: (bytes, {originalW, originalH, maxWidth}) async =>
+            Uint8List.fromList(bytes.reversed.toList()),
+      ),
+    );
+    final repo1 = DownloadsRepo(
+      readerRepo: blocking,
+      seriesDao: seriesDao,
+      chaptersDao: chaptersDao,
+      downloadsDao: downloadsDao,
+      settingsDao: settingsDao,
+      janitor: janitor,
+    );
+    final ids = [
+      for (var n = 1; n <= 3; n++)
+        await seedChapter(
+            number: n.toDouble(),
+            pages: ['https://www.example.com/p$n.jpg']),
+    ];
+
+    final running = repo1.tick();
+    // Both active chapters' pages are in flight BEFORE either finishes —
+    // the old worker ran one whole chapter before starting the next.
+    await _waitFor(() => started.length >= 2);
+    expect(started.length, 2);
+    expect((await downloadsDao.byState('running')).length, 2);
+    expect((await downloadsDao.byState('queued')).length, 1);
+    gate.complete();
+    await running;
+    expect(await downloadsDao.isDownloaded(ids[0]), isTrue);
+    expect(await downloadsDao.isDownloaded(ids[1]), isTrue);
+    expect((await downloadsDao.byState('queued')).length, 1);
+
+    await repo1.tick(); // the next pass picks up the third chapter
+    expect(await downloadsDao.isDownloaded(ids[2]), isTrue);
   });
 
   test('unfailing retries: 3 strikes → error, backoff gates the 2nd try',

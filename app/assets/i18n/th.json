@@ -260,6 +260,7 @@
   "offline.failed": "ดาวน์โหลดไม่สำเร็จ",
   "offline.novel_progress": "กำลังบันทึกข้อความนิยาย",
   "offline.page_progress": "{done}/{total} หน้า",
+  "offline.queued": "รอคิว",
   "updates.title": "ตอนใหม่",
   "updates.refresh": "ตรวจตอนใหม่",
   "updates.empty": "ยังไม่มีตอนใหม่ — ลองกดตรวจสอบ",

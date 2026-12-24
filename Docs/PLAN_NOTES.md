@@ -2805,3 +2805,25 @@ fresh-but-stale link kept its cached chapter list all day.
   is re-fetched and a just-landed chapter appears; a failing source
   keeps the stored chapters) and `detail_refresh_menu_test` (opens the
   ⋯ menu, taps รีเฟรช, the new chapter row and the snackbar appear).
+
+## 2026-12-24 — Downloads: 2 chapters at once + the queue row layout
+
+User reports: "it's download one by one chapter" and the queue row's
+chapter label sat at the end of the title line, ellipsized away.
+
+- `DownloadsRepo.tick` now picks up to `maxConcurrentChapters = 2`
+  queued rows per pass (priority/created order preserved), marks the
+  whole batch `running` before any fetch starts, emits one snapshot and
+  runs `_runChapter` for the batch with `Future.wait`. Each chapter's own
+  pages still fetch serially, and the shared 2-slot `ReaderRepo.queue`
+  plus the per-host image gate still cap wire traffic; reading pages
+  keep their higher priority. `_runChapter` no longer marks itself
+  running (tick does it for the batch).
+- `QueueSection` rows: title = series title only; the second line is
+  `[status / page progress] … [ตอนที่ N]` with the progress bar under
+  it. Queued rows with no page list yet say `offline.queued` ("รอคิว")
+  and running rows before the page list lands say `common.loading`,
+  instead of "0/0 หน้า".
+- Test: `downloads_repo_test` "tick runs 2 chapters at once …" — two
+  chapters in flight before either finishes; the third stays queued
+  until the next pass.

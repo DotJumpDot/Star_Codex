@@ -134,6 +134,14 @@ class DownloadsRepo {
   static const _estimateBytesPerChapter = 8 * 1024 * 1024;
   static const _estimateBytesPerNovel = 64 * 1024;
 
+  /// Chapters the worker runs AT THE SAME TIME (user request 2026-12-11:
+  /// the queue used to finish one whole chapter before starting the
+  /// next). Two fills the reader's 2-slot page-fetch pool
+  /// ([ReaderRepo.queue]) without changing it — the pool and the per-host
+  /// image gate still cap the actual wire traffic, and reading pages
+  /// outrank downloads as before.
+  static const maxConcurrentChapters = 2;
+
   /// Monotonic real time for the page-loop cooldown — a wall-clock jump must
   /// not stall or burst the progress updates. [refreshSnapshot] stamps it.
   final _clock = Stopwatch()..start();
@@ -296,8 +304,10 @@ class DownloadsRepo {
     await refreshSnapshot();
   }
 
-  /// One worker step. Serialized: a slow chapter never overlaps the next
-  /// tick (doc 13: fetch its pages serially through the pipeline).
+  /// One worker step. Serialized: a slow batch never overlaps the next
+  /// tick. Up to [maxConcurrentChapters] queued chapters run together
+  /// (each chapter's own pages still fetch one after another through the
+  /// shared pipeline queue).
   Future<void> tick() async {
     if (_ticking) return;
     _ticking = true;
@@ -318,12 +328,22 @@ class DownloadsRepo {
 
       var ran = false;
       final now = DateTime.now().millisecondsSinceEpoch;
+      final batch = <int>[];
       for (final row in await downloadsDao.byState('queued')) {
         final id = row['chapter_id'] as int;
         if ((_notBefore[id] ?? 0) > now) continue;
-        await _runChapter(id);
+        batch.add(id);
+        if (batch.length >= maxConcurrentChapters) break;
+      }
+      if (batch.isNotEmpty) {
         ran = true;
-        break; // one chapter per pass; the next tick picks the next
+        // Mark the whole batch running BEFORE any fetch starts so the
+        // queue UI shows every active chapter (and its pause button).
+        for (final id in batch) {
+          await downloadsDao.updateState(id, 'running');
+        }
+        await refreshSnapshot();
+        await Future.wait([for (final id in batch) _runChapter(id)]);
       }
       // An idle worker doesn't re-emit snapshots every second — refresh
       // only when a chapter ran, or once to clear the Wi-Fi-paused chip.
@@ -362,8 +382,7 @@ class DownloadsRepo {
       await downloadsDao.delete(chapterId); // ghost queue row
       return;
     }
-    await downloadsDao.updateState(chapterId, 'running');
-    await refreshSnapshot();
+    // The batch was marked running by [tick] before the fetches started.
     try {
       final series = await seriesDao.byId(chapter.seriesId);
       if (series?.type == 'novel') {
