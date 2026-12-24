@@ -2,6 +2,18 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-24 — Release: v1.9.8 — version 1.9.8+41. Parallel downloads
+  are now a setting: Downloads & storage → "Parallel downloads" (1–10
+  chapters at once, default 3). Downloads no longer go through the
+  reader's 2-slot fetch queue, so the setting really is the concurrency
+  (the per-host image gate still paces each site, and the queue parks
+  while a reader is open). The Offline queue rows have a delete button
+  while queued / downloading / paused (deleting a running chapter stops
+  it after the current page); a paused row's progress bar stops animating
+  (a paused row without a page list reads "Paused"); the top-right
+  pause-all button becomes resume-all once everything is paused. 674
+  tests green, analyze clean.
+
 - 2026-12-24 — Release: v1.9.7 — version 1.9.7+40. The download queue
   runs two chapters at the same time instead of finishing one whole
   chapter before starting the next, so a batch download (unread / next

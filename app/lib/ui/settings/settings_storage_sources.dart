@@ -74,6 +74,33 @@ class _StorageSectionState extends ConsumerState<StorageSection> {
           onChanged: (v) =>
               controller.set('downloads_wifi_only', v ? '1' : '0'),
         ),
+        // Parallel downloads (user request 2026-12-24): how many chapters
+        // the queue runs at the same time.
+        ListTile(
+          title: Text(t(context, 'settings.download_parallel')),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Slider(
+                value: settings
+                    .getInt('downloads_parallel', 3)
+                    .clamp(1, 10)
+                    .toDouble(),
+                min: 1,
+                max: 10,
+                divisions: 9,
+                label:
+                    '${settings.getInt('downloads_parallel', 3).clamp(1, 10)}',
+                onChanged: (v) =>
+                    controller.set('downloads_parallel', '${v.round()}'),
+              ),
+            ],
+          ),
+          trailing: Text(
+            '${settings.getInt('downloads_parallel', 3).clamp(1, 10)}',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+        ),
         _GbInputTile(
           label: t(context, 'settings.cache_budget_gb'),
           bytes: settings.getInt('cache_limit_bytes', 5368709120),
@@ -456,7 +483,7 @@ class _SourceTileState extends ConsumerState<_SourceTile> {
 class AboutSection extends StatelessWidget {
   const AboutSection({super.key});
 
-  static const appVersion = '1.9.7';
+  static const appVersion = '1.9.8';
   static const githubUrl = 'https://github.com/DotJumpDot/Star_Codex';
 
   @override

@@ -198,6 +198,7 @@ final downloadsRepoProvider = Provider((ref) => DownloadsRepo(
       settingsDao: ref.watch(settingsDaoProvider),
       janitor: ref.watch(cacheJanitorProvider),
       isUnmetered: ref.watch(unmeteredCheckProvider),
+      guard: ref.watch(foregroundGuardProvider),
     ));
 
 /// Chapter-updates checker (Plan/13 §B).

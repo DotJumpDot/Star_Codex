@@ -374,6 +374,28 @@ class ReaderRepo {
     }, id: id, priority: urgent ? _prioVisible : _prioReading);
   }
 
+  /// Resolve one page for the DOWNLOADS worker (2026-12-24): same pipeline
+  /// fetch + DB write as [fetchPage], but NOT through the reader's 2-slot
+  /// [queue] — the queue capped a parallel download batch at two pages on
+  /// the wire whatever the `downloads_parallel` setting said. The
+  /// pipeline's per-host image gate (4 concurrent / 200 ms) still paces
+  /// every host, and DownloadsRepo parks this loop while a reader is open
+  /// (ForegroundGuard), so reading keeps the gate to itself.
+  Future<PageFile> fetchPageForDownload(
+      int chapterId, ReaderPageRef ref, String referer) async {
+    final result = await pipeline.fetchAndStore(ref.url, referer: referer);
+    await chaptersDao.setPageStored(chapterId, ref.idx,
+        hash: result.hash,
+        bytes: result.storedBytes,
+        width: result.width,
+        height: result.height);
+    return PageFile(
+        path: result.path,
+        hash: result.hash,
+        width: result.width,
+        height: result.height);
+  }
+
   /// The reader calls this whenever the page it is SHOWING changes: that
   /// page's pending fetch jumps to the front of the shared queue, and the
   /// chapter's other queued pages drop back to ordinary reading

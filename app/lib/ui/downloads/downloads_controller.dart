@@ -22,6 +22,7 @@ class DownloadsController extends StateNotifier<QueueSnapshot> {
   Future<void> pause(int chapterId) => _repo.pause(chapterId);
   Future<void> resume(int chapterId) => _repo.resume(chapterId);
   Future<void> pauseAll() => _repo.pauseAll();
+  Future<void> resumeAll() => _repo.resumeAll();
   Future<void> delete(int chapterId) => _repo.delete(chapterId);
   Future<int> estimateBytes(List<int> ids) => _repo.estimateBytes(ids);
 

@@ -298,6 +298,17 @@ class DownloadsDao {
     return rows.isNotEmpty;
   }
 
+  /// Whether a downloads row (any state) exists — the worker checks this
+  /// between pages so a row deleted mid-run stops downloading (2026-12-24).
+  Future<bool> hasRow(int chapterId) async {
+    final rows = await db.query('downloads',
+        columns: ['chapter_id'],
+        where: 'chapter_id = ?',
+        whereArgs: [chapterId],
+        limit: 1);
+    return rows.isNotEmpty;
+  }
+
   /// Chapter ids in `done` state for one series (detail-screen ⬇ marks).
   Future<Set<int>> downloadedForSeries(int seriesId) async {
     final rows = await db.rawQuery('''

@@ -164,8 +164,8 @@ void main() {
     await sub.cancel();
   });
 
-  test('tick runs 2 chapters at once, then the next pass takes the rest '
-      '(2026-12-11)', () async {
+  test('tick runs downloads_parallel chapters at once, then the next pass '
+      'takes the rest (2026-12-24)', () async {
     final gate = Completer<void>();
     final started = <String>{};
     final blocking = ReaderRepo(
@@ -200,27 +200,29 @@ void main() {
       janitor: janitor,
     );
     final ids = [
-      for (var n = 1; n <= 3; n++)
+      for (var n = 1; n <= 4; n++)
         await seedChapter(
             number: n.toDouble(),
             pages: ['https://www.example.com/p$n.jpg']),
     ];
+    await settingsDao.upsert('downloads_parallel', '3');
 
     final running = repo1.tick();
-    // Both active chapters' pages are in flight BEFORE either finishes —
-    // the old worker ran one whole chapter before starting the next.
-    await _waitFor(() => started.length >= 2);
-    expect(started.length, 2);
-    expect((await downloadsDao.byState('running')).length, 2);
+    // Three active chapters' pages are in flight BEFORE any finishes —
+    // they bypass the reader's 2-slot queue.
+    await _waitFor(() => started.length >= 3);
+    expect(started.length, 3);
+    expect((await downloadsDao.byState('running')).length, 3);
     expect((await downloadsDao.byState('queued')).length, 1);
     gate.complete();
     await running;
     expect(await downloadsDao.isDownloaded(ids[0]), isTrue);
     expect(await downloadsDao.isDownloaded(ids[1]), isTrue);
+    expect(await downloadsDao.isDownloaded(ids[2]), isTrue);
     expect((await downloadsDao.byState('queued')).length, 1);
 
-    await repo1.tick(); // the next pass picks up the third chapter
-    expect(await downloadsDao.isDownloaded(ids[2]), isTrue);
+    await repo1.tick(); // the next pass picks up the fourth chapter
+    expect(await downloadsDao.isDownloaded(ids[3]), isTrue);
   });
 
   test('unfailing retries: 3 strikes → error, backoff gates the 2nd try',
@@ -270,6 +272,14 @@ void main() {
     await repo1.tick();
     expect(await downloadsDao.isDownloaded(id), isFalse);
     expect(await downloadsDao.isDownloaded(id2), isFalse);
+
+    // resumeAll flips every paused row back to queued (Offline tab's
+    // pause-all button turns into resume-all, 2026-12-24).
+    await repo1.resumeAll();
+    expect((await downloadsDao.byState('queued')).length, 2);
+    await repo1.tick();
+    expect(await downloadsDao.isDownloaded(id), isTrue);
+    expect(await downloadsDao.isDownloaded(id2), isTrue);
   });
 
   test('wi-fi-only ON + metered check → queue untouched', () async {

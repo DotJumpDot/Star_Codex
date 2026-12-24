@@ -38,7 +38,9 @@ class QueueSection extends ConsumerWidget {
                             })
                           : row.state == 'queued'
                               ? t(context, 'offline.queued')
-                              : t(context, 'common.loading');
+                              : row.state == 'paused'
+                                  ? t(context, 'offline.paused')
+                                  : t(context, 'common.loading');
               final showBar = !failed && !row.isNovel;
               return ListTile(
                 dense: true,
@@ -77,10 +79,14 @@ class QueueSection extends ConsumerWidget {
                     if (showBar) ...[
                       const SizedBox(height: 4),
                       LinearProgressIndicator(
-                        value: row.pagesTotal == 0
-                            ? null
-                            : (row.pagesDone / row.pagesTotal)
-                                .clamp(0.0, 1.0),
+                        // Animate ONLY while running: a paused/queued row
+                        // must look stopped (user request 2026-12-24).
+                        value: row.pagesTotal > 0
+                            ? (row.pagesDone / row.pagesTotal)
+                                .clamp(0.0, 1.0)
+                            : row.state == 'running'
+                                ? null
+                                : 0.0,
                         minHeight: 3,
                       ),
                     ],
@@ -99,17 +105,31 @@ class QueueSection extends ConsumerWidget {
     switch (row.state) {
       case 'running':
       case 'queued': // pullable out of the line before it even starts
-        return IconButton(
-          tooltip: t(context, 'offline.pause'),
-          icon: const Icon(Icons.pause, size: 20),
-          onPressed: () => controller.pause(row.chapterId),
-        );
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: t(context, 'offline.pause'),
+            icon: const Icon(Icons.pause, size: 20),
+            onPressed: () => controller.pause(row.chapterId),
+          ),
+          IconButton(
+            tooltip: t(context, 'offline.delete_one'),
+            icon: const Icon(Icons.close, size: 20),
+            onPressed: () => controller.delete(row.chapterId),
+          ),
+        ]);
       case 'paused':
-        return IconButton(
-          tooltip: t(context, 'offline.resume'),
-          icon: const Icon(Icons.play_arrow, size: 20),
-          onPressed: () => controller.resume(row.chapterId),
-        );
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: t(context, 'offline.resume'),
+            icon: const Icon(Icons.play_arrow, size: 20),
+            onPressed: () => controller.resume(row.chapterId),
+          ),
+          IconButton(
+            tooltip: t(context, 'offline.delete_one'),
+            icon: const Icon(Icons.close, size: 20),
+            onPressed: () => controller.delete(row.chapterId),
+          ),
+        ]);
       case 'error':
         return Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(
@@ -118,7 +138,7 @@ class QueueSection extends ConsumerWidget {
             onPressed: () => controller.resume(row.chapterId),
           ),
           IconButton(
-            tooltip: t(context, 'history.delete_go'),
+            tooltip: t(context, 'offline.delete_one'),
             icon: const Icon(Icons.close, size: 20),
             onPressed: () => controller.delete(row.chapterId),
           ),

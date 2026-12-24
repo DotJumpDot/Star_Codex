@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../../core/foreground_guard.dart';
 import '../../core/settings_provider.dart';
 import '../dao/chapters_dao.dart';
 import '../dao/library_dao.dart' show DownloadsDao;
@@ -63,9 +64,9 @@ class QueueSnapshot {
 /// [activeInterval]/[idleInterval] are injectable so the lifecycle itself
 /// is testable without fake clocks.
 ///
-/// Page fetches reuse the READER's machinery ([ReaderRepo.fetchPage]) so
-/// downloads share the 2-slot politeness pool, the dedup pipeline, and the
-/// hash/dims persistence.
+/// Page fetches reuse the READER's pipeline + persistence through
+/// [ReaderRepo.fetchPageForDownload] (NOT the reader's 2-slot queue — see
+/// that method), so downloads dedup and persist hashes the same way.
 class DownloadsRepo {
   DownloadsRepo({
     required this.readerRepo,
@@ -75,6 +76,7 @@ class DownloadsRepo {
     required this.settingsDao,
     required this.janitor,
     this.isUnmetered,
+    this.guard,
     this.activeInterval = const Duration(seconds: 1),
     this.idleInterval = const Duration(seconds: 30),
     this.snapshotCooldown = const Duration(seconds: 1),
@@ -109,6 +111,10 @@ class DownloadsRepo {
   /// tests). False = metered connection right now.
   final Future<bool> Function()? isUnmetered;
 
+  /// Parks the page loop while a reader is open (ForegroundGuard) —
+  /// parallel downloads must never slow down reading. Null in unit tests.
+  final ForegroundGuard? guard;
+
   Timer? _timer;
 
   /// True between [start] and [stop] — only then does the worker reschedule
@@ -134,13 +140,12 @@ class DownloadsRepo {
   static const _estimateBytesPerChapter = 8 * 1024 * 1024;
   static const _estimateBytesPerNovel = 64 * 1024;
 
-  /// Chapters the worker runs AT THE SAME TIME (user request 2026-12-11:
-  /// the queue used to finish one whole chapter before starting the
-  /// next). Two fills the reader's 2-slot page-fetch pool
-  /// ([ReaderRepo.queue]) without changing it — the pool and the per-host
-  /// image gate still cap the actual wire traffic, and reading pages
-  /// outrank downloads as before.
-  static const maxConcurrentChapters = 2;
+  /// Chapters the worker runs AT THE SAME TIME (user request 2026-12-11,
+  /// raised + made a setting 2026-12-24): `downloads_parallel`, 1–10,
+  /// default 3. The per-host image gate (4 concurrent / 200 ms) and the
+  /// ForegroundGuard park still bound wire traffic and reading.
+  static const defaultParallel = 3;
+  static const maxParallelLimit = 10;
 
   /// Monotonic real time for the page-loop cooldown — a wall-clock jump must
   /// not stall or burst the progress updates. [refreshSnapshot] stamps it.
@@ -296,6 +301,20 @@ class DownloadsRepo {
     await refreshSnapshot();
   }
 
+  /// Resume every PAUSED row (the Offline tab's pause-all button flips
+  /// into this when nothing is active any more, user request 2026-12-24).
+  Future<void> resumeAll() async {
+    final paused = await downloadsDao.byState('paused');
+    if (paused.isEmpty) return;
+    for (final row in paused) {
+      final id = row['chapter_id'] as int;
+      _notBefore.remove(id);
+      await downloadsDao.updateState(id, 'queued');
+    }
+    wake();
+    await refreshSnapshot();
+  }
+
   Future<void> delete(int chapterId) async {
     _failures.remove(chapterId);
     _notBefore.remove(chapterId);
@@ -305,16 +324,19 @@ class DownloadsRepo {
   }
 
   /// One worker step. Serialized: a slow batch never overlaps the next
-  /// tick. Up to [maxConcurrentChapters] queued chapters run together
-  /// (each chapter's own pages still fetch one after another through the
-  /// shared pipeline queue).
+  /// tick. Up to `downloads_parallel` (1–10, default 3) queued chapters
+  /// run together — each chapter's own pages still fetch one after
+  /// another, and reading parks the page loop (ForegroundGuard).
   Future<void> tick() async {
     if (_ticking) return;
     _ticking = true;
     debugTicks++;
     try {
-      final wifiOnly = AppSettings(await settingsDao.getAll())
-          .getBool('downloads_wifi_only', true);
+      final settings = AppSettings(await settingsDao.getAll());
+      final wifiOnly = settings.getBool('downloads_wifi_only', true);
+      final parallel = settings
+          .getInt('downloads_parallel', defaultParallel)
+          .clamp(1, maxParallelLimit);
       final check = isUnmetered; // promote once; await drops field promotion
       if (wifiOnly && check != null && !await check()) {
         if (!_wifiPausedAnnounced) {
@@ -333,7 +355,7 @@ class DownloadsRepo {
         final id = row['chapter_id'] as int;
         if ((_notBefore[id] ?? 0) > now) continue;
         batch.add(id);
-        if (batch.length >= maxConcurrentChapters) break;
+        if (batch.length >= parallel) break;
       }
       if (batch.isNotEmpty) {
         ran = true;
@@ -405,7 +427,13 @@ class DownloadsRepo {
         // integrity pass.
         final pages = await readerRepo.pageRowsForDownload(chapter, source);
         for (final page in pages) {
-          await readerRepo.fetchPage(
+          // Deleted from the queue mid-run (the row's delete button) →
+          // stop fetching this chapter's remaining pages.
+          if (!await downloadsDao.hasRow(chapterId)) return;
+          // Reading comes first (ForegroundGuard): between pages, park
+          // until no reader is open.
+          await guard?.waitForBackground();
+          await readerRepo.fetchPageForDownload(
             chapterId,
             ReaderPageRef(idx: page.idx, url: page.url),
             source.imageReferer ?? '',

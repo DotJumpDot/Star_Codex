@@ -2827,3 +2827,32 @@ chapter label sat at the end of the title line, ellipsized away.
 - Test: `downloads_repo_test` "tick runs 2 chapters at once …" — two
   chapters in flight before either finishes; the third stays queued
   until the next pass.
+
+## 2026-12-24 (2) — Parallel download setting (1–10), row delete, resume-all
+
+User requests: "max 10 parallel … setting i can choose my self", delete
+button on the queue rows, "download line stop if it on pause", pause-all
+→ resume-all when everything is paused.
+
+- **`downloads_parallel`** (db default `'3'`, range 1–10; slider in
+  Settings → Downloads & storage). `DownloadsRepo.tick` reads it fresh
+  each pass (`defaultParallel` / `maxParallelLimit`).
+- **`ReaderRepo.fetchPageForDownload`** — the downloads worker no longer
+  goes through the reader's 2-slot `TaskQueue`; it calls the pipeline
+  directly, so the setting really controls chapter concurrency. The
+  per-host image gate (4 concurrent / 200 ms) is the wire cap, and the
+  worker awaits `ForegroundGuard.waitForBackground()` before EVERY page
+  fetch (provider passes the guard), so a reader on screen parks the
+  queue — reading keeps the gate (and the 2-slot reader queue).
+- **Delete while downloading**: running/queued/paused rows get a delete
+  (✕) button next to pause/resume; `_runChapter` checks
+  `DownloadsDao.hasRow` between pages and returns if the row is gone.
+- **Paused rows look stopped**: the progress bar animates (indeterminate)
+  only while `state == 'running'`; queued/paused use a determinate value;
+  a paused row with no page list yet reads `offline.paused`.
+- **Resume-all**: `DownloadsRepo.resumeAll()` requeues every paused row +
+  wakes; the Offline app-bar button shows pause-all while any row is
+  active and switches to resume-all (play icon) when only paused rows
+  remain.
+- Tests: `downloads_repo_test` parallel-3 batch (3 in flight before any
+  finishes, 4th next pass), pauseAll → resumeAll → both complete.

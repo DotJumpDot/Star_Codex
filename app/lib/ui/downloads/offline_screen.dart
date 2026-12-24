@@ -71,13 +71,31 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
         ref: ref,
         title: Text(t(context, 'tab.offline')),
         actions: [
+          // Pause-all flips into resume-all once everything is paused
+          // (user request 2026-12-24).
           IconButton(
-            tooltip: t(context, 'offline.pause_all'),
-            icon: const Icon(Icons.pause_circle_outline),
-            onPressed:
-                snapshot.hasActive ? () async {
-                  await ref.read(downloadsControllerProvider.notifier).pauseAll();
-                } : null,
+            tooltip: t(
+              context,
+              snapshot.hasActive ? 'offline.pause_all' : 'offline.resume_all',
+            ),
+            icon: Icon(
+              snapshot.hasActive
+                  ? Icons.pause_circle_outline
+                  : Icons.play_circle_outline,
+            ),
+            onPressed: snapshot.hasActive
+                ? () async {
+                    await ref
+                        .read(downloadsControllerProvider.notifier)
+                        .pauseAll();
+                  }
+                : snapshot.rows.any((r) => r.state == 'paused')
+                    ? () async {
+                        await ref
+                            .read(downloadsControllerProvider.notifier)
+                            .resumeAll();
+                      }
+                    : null,
           ),
         ],
       ),
