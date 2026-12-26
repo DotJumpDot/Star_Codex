@@ -8,6 +8,7 @@ import '../../core/settings_provider.dart';
 import '../../data/repo/browse_merge.dart' show SearchGroup;
 import '../../data/repo/series_repo.dart';
 import '../route_observer.dart';
+import '../widgets/popup_menu_style.dart';
 import 'chapter_list.dart';
 import 'detail_controller.dart';
 import 'detail_dialogs.dart';
@@ -195,22 +196,14 @@ class _Menu extends ConsumerWidget {
       }
     }
 
-    final scheme = Theme.of(context).colorScheme;
+    // Tinted + outlined + wide + dividers — the app's popup-menu look
+    // (user report 2026-12-11), shared with the Offline series menu.
+    final look = styledPopupMenu(context);
     return PopupMenuButton<String>(
       onSelected: onSelected,
-      // The stock popup sits one subtle tone off the (OLED) page and read
-      // as the same black panel (user report 2026-12-11): lift it a tone
-      // with an accent tint, give it a visible border, widen it, and put
-      // a divider between every action.
-      color: Color.alphaBlend(
-        scheme.primary.withValues(alpha: 0.10),
-        scheme.surfaceContainerHighest,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: scheme.outline),
-      ),
-      constraints: const BoxConstraints(minWidth: 250, maxWidth: 320),
+      color: look.color,
+      shape: look.shape,
+      constraints: styledPopupMenuConstraints,
       itemBuilder: (context) => [
         PopupMenuItem(
           value: 'refresh',

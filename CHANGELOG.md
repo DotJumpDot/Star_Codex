@@ -2,6 +2,15 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-27 — Offline tab rework (unreleased on `main`). A downloaded
+  series now OPENS ITS TITLE — tap a ready series (or a queue row) to
+  jump to its detail page, with the cover flying into the hero; the
+  per-series "delete some chapters / delete all" actions moved into a ⋯
+  menu. A storage card shows used space and how much is ready to read,
+  section headers carry counts, the Wi-Fi-paused note is a banner, and a
+  long waiting queue no longer buries the ready list (first 3 queued
+  rows + "show N more"). 675 tests, analyze clean.
+
 - 2026-12-24 — Release: v1.9.8 — version 1.9.8+41. Parallel downloads
   are now a setting: Downloads & storage → "Parallel downloads" (1–10
   chapters at once, default 3). Downloads no longer go through the

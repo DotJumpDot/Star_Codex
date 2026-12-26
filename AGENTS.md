@@ -28,7 +28,11 @@ reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
 library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.8
 released** (GitHub Releases, release-signed APK); the repo is public.
-v1.9.8: parallel downloads are a setting (`downloads_parallel`, 1–10,
+UNRELEASED on `main` (2026-12-27): the Offline tab rework — a downloaded
+series opens its title (`OfflineSeriesTile` → `DetailScreen`, cover
+Hero), its delete actions sit in a ⋯ menu, queue rows open their title
+too, waiting rows fold behind "show N more" (PLAN_NOTES 2026-12-27;
+675 tests). v1.9.8: parallel downloads are a setting (`downloads_parallel`, 1–10,
 default 3; slider in Downloads & storage) and the worker bypasses the
 reader's 2-slot queue so the setting is real (per-host image gate still
 caps traffic; the page loop parks while a reader is open via
@@ -111,8 +115,12 @@ time so cached copies can't freeze them (PLAN_NOTES 2026-10-22/23).
   re-reads the new code, fixes bugs, and lands one
   `Fix: post-<batch> review pass (big model)` commit (see git history for
   the pattern). Keep it.
-- **Emulator QA is run by a `deepseek-worker`, not by the orchestrating
-  model** (user instruction 2026-12-07): build the APK, hand the worker a
+- **No emulator testing unless the user asks for it** (user instruction
+  2026-12-27: "don't ever do emu test" — verification is `flutter analyze`
+  + the full `flutter test` suite; the user checks the build on their
+  phone). When the user DOES ask for emulator QA, a `deepseek-worker` runs
+  it, not the orchestrating model (user instruction 2026-12-07): build the
+  APK, hand the worker a
   step-by-step brief — safety rules first (never open the Mix / 18+ /
   Bookstore tabs or the hamburger drawer, never uninstall, no flutter or
   git state changes), a vision self-test gate, verified tap coordinates,

@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,18 +6,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/providers.dart';
 import '../../core/settings_provider.dart';
-import '../../core/utils/thai.dart';
-import '../../data/dao/blobs_dao.dart';
 import '../../data/repo/downloads_repo.dart';
 import 'downloads_controller.dart';
+import 'offline_series_tile.dart';
 import 'queue_section.dart';
-import '../browse/cover_thumb.dart' show thumbDecodeWidth;
 import '../shell/star_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/static_skeleton.dart';
 
-/// Offline tab (doc 13 §A): the TRUTHFUL ready-offline list (files on disk
-/// only) + the live download queue. "ล้างแคช" never touches this list —
+/// Offline tab (doc 13 §A), reworked 2026-12-27: the TRUTHFUL ready-offline
+/// list (files on disk only) + the live download queue. A downloaded series
+/// is a card that OPENS ITS TITLE (it used to be a dead-end expander), the
+/// per-series delete actions sit in its ⋯ menu, and a long waiting queue
+/// no longer buries the ready list (only the first few queued rows show;
+/// the rest sit behind "show N more"). "ล้างแคช" never touches this list —
 /// downloads are pinned by definition.
 class OfflineScreen extends ConsumerStatefulWidget {
   const OfflineScreen({super.key});
@@ -29,6 +31,12 @@ class OfflineScreen extends ConsumerStatefulWidget {
 class _OfflineScreenState extends ConsumerState<OfflineScreen> {
   List<OfflineSeries>? _ready;
 
+  /// Queued rows past [_queuedPreview] stay hidden until asked for: with
+  /// the parallel setting a batch can queue dozens of waiting rows, and
+  /// they pushed the ready list off the screen.
+  bool _showAllQueued = false;
+  static const _queuedPreview = 3;
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +47,26 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
     final ready = await ref.read(downloadsRepoProvider).readyOffline();
     if (!mounted) return;
     setState(() => _ready = ready);
+  }
+
+  /// Queue rows in the engine's order, with waiting rows cut down to the
+  /// preview (running / paused / failed always show).
+  ({List<QueueRow> visible, int hiddenQueued}) _visibleQueue(
+      List<QueueRow> rows) {
+    var queuedSeen = 0;
+    final visible = <QueueRow>[];
+    for (final row in rows) {
+      if (row.state != 'queued') {
+        visible.add(row);
+        continue;
+      }
+      queuedSeen++;
+      if (_showAllQueued || queuedSeen <= _queuedPreview) visible.add(row);
+    }
+    return (
+      visible: visible,
+      hiddenQueued: _showAllQueued ? 0 : max(0, queuedSeen - _queuedPreview),
+    );
   }
 
   @override
@@ -60,11 +88,13 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
         .getInt('total_quota_bytes', 21474836480);
 
     final ready = _ready;
+    final theme = Theme.of(context);
+    final queue = _visibleQueue(snapshot.rows);
     final noteTile = ListTile(
         dense: true,
         title: Text(t(context, 'offline.foreground_note'),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant)));
+            style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant)));
     return Scaffold(
       appBar: starAppBar(
         context,
@@ -107,55 +137,77 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   // The fixed rows stay eager like the old ListView
-                  // children; only the ready-series groups are lazy.
+                  // children; only the ready-series cards are lazy.
                   SliverToBoxAdapter(
                     child: _StorageHeader(
-                        pinnedBytes: snapshot.pinnedBytes,
-                        quotaBytes: quota),
+                      pinnedBytes: snapshot.pinnedBytes,
+                      quotaBytes: quota,
+                      seriesCount: ready.length,
+                      chapterCount:
+                          ready.fold(0, (sum, s) => sum + s.chapterCount),
+                    ),
                   ),
                   if (snapshot.wifiPaused)
-                    SliverToBoxAdapter(
-                      child: ListTile(
-                        leading: const Icon(Icons.wifi_off),
-                        dense: true,
-                        title: Text(t(context, 'offline.wifi_paused'),
-                            style: Theme.of(context).textTheme.bodySmall),
-                      ),
-                    ),
+                    SliverToBoxAdapter(child: _WifiPausedBanner()),
                   if (snapshot.rows.isNotEmpty) ...[
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text(t(context, 'offline.queue_section'),
-                            style: Theme.of(context).textTheme.titleSmall),
+                      child: _SectionHeader(
+                        title: t(context, 'offline.queue_section'),
+                        trailing: tFmt(context, 'offline.chapter_count', {
+                          'n': '${snapshot.rows.length}',
+                        }),
                       ),
                     ),
-                    SliverToBoxAdapter(child: QueueSection(rows: snapshot.rows)),
+                    SliverToBoxAdapter(child: QueueSection(rows: queue.visible)),
+                    if (queue.hiddenQueued > 0 || _showAllQueued)
+                      SliverToBoxAdapter(
+                        child: Center(
+                          child: TextButton.icon(
+                            icon: Icon(
+                              _showAllQueued
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _showAllQueued
+                                  ? t(context, 'offline.hide_queued')
+                                  : tFmt(context, 'offline.show_queued', {
+                                      'n': '${queue.hiddenQueued}',
+                                    }),
+                            ),
+                            onPressed: () => setState(
+                                () => _showAllQueued = !_showAllQueued),
+                          ),
+                        ),
+                      ),
                   ],
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Text(t(context, 'offline.ready_section'),
-                          style: Theme.of(context).textTheme.titleSmall),
+                    child: _SectionHeader(
+                      title: t(context, 'offline.ready_section'),
+                      trailing: tFmt(context, 'offline.series_count', {
+                        'n': '${ready.length}',
+                      }),
                     ),
                   ),
                   if (ready.isEmpty) ...[
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: EmptyState(
-                          icon: Icons.cloud_download_outlined,
-                          message: t(context, 'offline.empty'),
-                        ),
+                      child: EmptyState(
+                        icon: Icons.cloud_download_outlined,
+                        message: t(context, 'offline.empty'),
                       ),
                     ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
                     SliverToBoxAdapter(child: noteTile),
                   ] else ...[
+                    const SliverToBoxAdapter(child: SizedBox(height: 4)),
                     SliverList.builder(
                       itemCount: ready.length,
-                      itemBuilder: (context, index) => _ReadySeriesTile(
+                      itemBuilder: (context, index) => OfflineSeriesTile(
                           series: ready[index], onChanged: _reload),
                     ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 4)),
                     SliverToBoxAdapter(child: noteTile),
                   ],
                 ],
@@ -165,253 +217,140 @@ class _OfflineScreenState extends ConsumerState<OfflineScreen> {
   }
 }
 
-/// "ใช้ไป 42.1 GB / 100 GB" (doc 13 §A).
+/// Section title with a muted count on the right ("Ready offline · 12 series").
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.trailing});
+
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (trailing != null)
+            Text(
+              trailing!,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "ใช้ไป 42.1 GB / 100 GB" + the bar + how much is ready to read.
 class _StorageHeader extends StatelessWidget {
-  const _StorageHeader({required this.pinnedBytes, required this.quotaBytes});
+  const _StorageHeader({
+    required this.pinnedBytes,
+    required this.quotaBytes,
+    required this.seriesCount,
+    required this.chapterCount,
+  });
 
   final int pinnedBytes;
   final int quotaBytes;
+  final int seriesCount;
+  final int chapterCount;
 
   String _gb(int bytes) => (bytes / 1073741824).toStringAsFixed(1);
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tFmt(context, 'offline.storage', {
-              'used': _gb(pinnedBytes),
-              'total': _gb(quotaBytes),
-            }),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: quotaBytes == 0 ? 0 : (pinnedBytes / quotaBytes).clamp(0.0, 1.0),
-            minHeight: 4,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Ready row: cover, dual titles (L5), "12 ตอน · 148 MB", per-series
-/// actions เลือกลบบางตอน / ลบทั้งหมด (doc 13 §A).
-class _ReadySeriesTile extends ConsumerWidget {
-  const _ReadySeriesTile({required this.series, required this.onChanged});
-
-  final OfflineSeries series;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return ExpansionTile(
-      leading: _OfflineCover(hash: series.coverHash),
-      title: Text(series.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (series.originalTitle != null)
-            Text(series.originalTitle!,
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(
-            tFmt(context, 'offline.ready_summary', {
-              'n': '${series.chapterCount}',
-              'mb': (series.bytes / 1048576).round().toString(),
-            }),
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ],
-      ),
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton.icon(
-              icon: const Icon(Icons.edit_outlined, size: 16),
-              label: Text(t(context, 'offline.pick_delete')),
-              onPressed: () => _pickChaptersToDelete(context, ref),
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.delete_outline, size: 16),
-              label: Text(t(context, 'offline.delete_all')),
-              onPressed: () => _deleteAll(context, ref),
-            ),
-          ],
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(14),
         ),
-      ],
-    );
-  }
-
-  Future<void> _deleteAll(BuildContext context, WidgetRef ref) async {
-    // Destructive and irreversible (the files leave the device) — confirm
-    // first, same shape as the history clear-all dialog.
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t(context, 'offline.delete_all_title')),
-        content: Text('${series.title}\n'
-            '${t(context, 'offline.delete_all_body')}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(t(context, 'common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(t(context, 'offline.delete_all')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await ref.read(libraryRepoProvider).removeSeriesDownloads(series.seriesId);
-    onChanged();
-  }
-
-  Future<void> _pickChaptersToDelete(BuildContext context, WidgetRef ref) async {
-    final picked = await showModalBottomSheet<Set<int>>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => _ChapterDeleteSheet(series: series),
-    );
-    if (picked == null || picked.isEmpty) return;
-    final dao = ref.read(downloadsDaoProvider);
-    final janitor = ref.read(cacheJanitorProvider);
-    for (final id in picked) {
-      await dao.delete(id);
-    }
-    await janitor.recomputePins();
-    onChanged();
-  }
-}
-
-/// Per-chapter delete picker (เลือกลบบางตอน).
-class _ChapterDeleteSheet extends ConsumerStatefulWidget {
-  const _ChapterDeleteSheet({required this.series});
-
-  final OfflineSeries series;
-
-  @override
-  ConsumerState<_ChapterDeleteSheet> createState() =>
-      _ChapterDeleteSheetState();
-}
-
-class _ChapterDeleteSheetState extends ConsumerState<_ChapterDeleteSheet> {
-  final _picked = <int>{};
-
-  /// Resolved ONCE per sheet: a future created inside `build` restarted
-  /// the DB read on every checkbox toggle (list flashed/reordered).
-  late final Future<List<(int, double)>> _chapters;
-
-  @override
-  void initState() {
-    super.initState();
-    _chapters = ref.read(chaptersDaoProvider).byIds(widget.series.chapterIds);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.7,
-        child: FutureBuilder(
-          future: _chapters,
-          builder: (context, snap) {
-            final chapters = snap.data ?? const <(int, double)>[];
-            return Column(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
+                Icon(Icons.sd_card_outlined,
+                    size: 20, color: scheme.primary),
+                const SizedBox(width: 10),
                 Expanded(
-                  // Only the visible checkboxes are built.
-                  child: ListView.builder(
-                    itemCount: chapters.length,
-                    itemBuilder: (context, index) {
-                      final (id, number) = chapters[index];
-                      return CheckboxListTile(
-                        dense: true,
-                        value: _picked.contains(id),
-                        title: Text(formatChapterNumber(number)),
-                        onChanged: (v) => setState(() {
-                          if (v == true) {
-                            _picked.add(id);
-                          } else {
-                            _picked.remove(id);
-                          }
-                        }),
-                      );
-                    },
+                  child: Text(
+                    tFmt(context, 'offline.storage', {
+                      'used': _gb(pinnedBytes),
+                      'total': _gb(quotaBytes),
+                    }),
+                    style: theme.textTheme.titleSmall,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: Text(tFmt(context,
-                        'offline.delete_go', {'n': '${_picked.length}'})),
-                    onPressed: _picked.isEmpty
-                        ? null
-                        : () => Navigator.of(context).pop(_picked),
+                Text(
+                  '${tFmt(context, 'offline.series_count', {'n': '$seriesCount'})}'
+                  ' · '
+                  '${tFmt(context, 'offline.chapter_count', {'n': '$chapterCount'})}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: quotaBytes == 0
+                    ? 0
+                    : (pinnedBytes / quotaBytes).clamp(0.0, 1.0),
+                minHeight: 8,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _OfflineCover extends ConsumerStatefulWidget {
-  const _OfflineCover({required this.hash});
-
-  final String? hash;
-
-  @override
-  ConsumerState<_OfflineCover> createState() => _OfflineCoverState();
-}
-
-class _OfflineCoverState extends ConsumerState<_OfflineCover> {
-  Future<BlobRow?>? _future;
-  String? _futureHash;
-
+/// Tinted banner while the Wi-Fi-only switch holds the queue.
+class _WifiPausedBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final hash = widget.hash;
-    if (hash == null) return _placeholder(context);
-    // Recycled list elements must re-resolve for the new row (stale
-    // future = previous series' cover under this row's title).
-    if (_future == null || _futureHash != hash) {
-      _futureHash = hash;
-      _future = ref.read(blobStoreProvider).blobRow(hash);
-    }
-    final dir = ref.watch(libraryDirProvider);
-    return FutureBuilder<BlobRow?>(
-      future: _future,
-      builder: (context, snap) {
-        final path = snap.data?.path;
-        if (path == null) return _placeholder(context);
-        return Image.file(
-          File('${dir.path}/$path'),
-          width: 48,
-          height: 68,
-          fit: BoxFit.cover,
-          cacheWidth: thumbDecodeWidth(context, 48),
-          errorBuilder: (_, _, _) => _placeholder(context),
-        );
-      },
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.wifi_off, size: 18, color: scheme.onErrorContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              t(context, 'offline.wifi_paused'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
-
-  Widget _placeholder(BuildContext context) => Container(
-        width: 48,
-        height: 68,
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Icon(Icons.image_outlined,
-            size: 18, color: Theme.of(context).colorScheme.outline),
-      );
 }

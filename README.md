@@ -124,7 +124,13 @@ One app instead of 27 websites — read like a site, cache like an app.
   chapters download at the same time (adjustable in Settings, default 3)
   and the queue shows each one's page progress, with per-row pause /
   resume / delete and a pause-all / resume-all button; the Offline tab
-  only lists files that are really on disk
+  only lists files that are really on disk, and tapping a downloaded
+  series (or a queue row) jumps straight to its title
+- **Offline shelf** — the Offline page is a readable shelf: a storage
+  card with the used space and how much is ready, per-series cards with
+  cover and "N chapters · X MB", counts on every section, and a long
+  waiting queue folded behind "show N more" so the ready list stays in
+  reach
 
 ### App
 - **Thai-first UI** with a full English toggle
@@ -226,7 +232,7 @@ See [what changed in v1.9.8](https://github.com/DotJumpDot/Star_Codex/releases/t
 - **Scraping** — `html` parser for the Madara/ts/classic themes and the
   custom engines; JSON POST API for nekopost; WAF ladder (dio → cronet →
   webview) for Cloudflare-blocked sites
-- **674 tests**, `flutter analyze` clean
+- **675 tests**, `flutter analyze` clean
 
 ## 🔨 Build from source
 

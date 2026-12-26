@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/i18n/i18n.dart';
 import '../../core/utils/thai.dart';
 import '../../data/repo/downloads_repo.dart';
+import '../detail/detail_screen.dart';
 import 'downloads_controller.dart';
 
 /// Offline tab section 2 (doc 13 §A): queue / running / failed rows with
@@ -45,6 +46,14 @@ class QueueSection extends ConsumerWidget {
               return ListTile(
                 dense: true,
                 leading: const Icon(Icons.download_outlined),
+                // Tap the row → the series page (user request 2026-12-27:
+                // "jump to that title"); the trailing buttons keep their
+                // own taps.
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DetailScreen(seriesId: row.seriesId),
+                  ),
+                ),
                 title: Text(
                   row.seriesTitle,
                   maxLines: 1,

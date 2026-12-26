@@ -1,13 +1,26 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-24 (v1.9.8 RELEASED — parallel downloads setting
-> 1–10, delete on queue rows, paused rows look stopped, pause-all flips
-> to resume-all). Written originally
+> Last updated 2026-12-27 (UNRELEASED on `main`: the Offline tab rework —
+> a downloaded series opens its title; v1.9.8 RELEASED — parallel
+> downloads setting 1–10, delete on queue rows, paused rows look
+> stopped, pause-all flips to resume-all). Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
+- **Offline tab rework (2026-12-27, UNRELEASED on `main`, 675 tests,
+  analyze clean).** A downloaded series OPENS ITS TITLE:
+  `OfflineSeriesTile` (`offline_series_tile.dart`) is a card — rounded
+  cover inside the detail `Hero`, title, original title, "N ตอน · X MB",
+  ⋯ menu (open / pick chapters to delete / delete all) — and tapping it
+  pushes `DetailScreen(seriesId:)`. Queue rows open their title too
+  (`QueueSection.onTap`). Only the first 3 `queued` rows render; the rest
+  sit behind "แสดงอีก N ตอนที่รอคิว". Header = storage card (used/quota
+  + "N เรื่อง · M ตอน"), section headers carry counts, tinted
+  Wi-Fi-paused banner. The popup look is shared
+  (`widgets/popup_menu_style.dart`). No emulator test (user: never).
+  Tests: `offline_open_title_test` + `offline_lazy_test` (⋯ menu path).
 - **v1.9.8 (2026-12-24, versionCode 41, 674 tests, analyze clean) —
   RELEASED.** `downloads_parallel` setting (1–10, default 3; slider in
   Downloads & storage); `DownloadsRepo.tick` reads it and runs that many

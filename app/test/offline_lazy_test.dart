@@ -13,14 +13,16 @@ import 'package:star_codex/core/utils/title_norm.dart';
 import 'package:star_codex/data/dao/chapters_dao.dart';
 import 'package:star_codex/data/dao/series_dao.dart';
 import 'package:star_codex/ui/downloads/offline_screen.dart';
+import 'package:star_codex/ui/downloads/offline_series_tile.dart';
 
 import 'helpers.dart';
 
-/// The Offline tab used to build one `_ReadySeriesTile` per ready series
+/// The Offline tab used to build one ready-series row per ready series
 /// (a non-builder `ListView`) and the chapter picker built one
 /// `CheckboxListTile` per chapter, every time. Both are builder lists now;
 /// this pins that only a window is built for 100 ready series and 300
 /// chapters, and that a checkbox toggle still updates the delete button.
+/// The per-series actions live in the row's ⋯ menu since 2026-12-27.
 /// One widget test per file (shared font cache hangs a second one).
 Future<void> main() async {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,29 +85,29 @@ Future<void> main() async {
     });
     expect(bigChapters, 300);
 
-    final tiles = find.byType(ExpansionTile, skipOffstage: false).evaluate();
+    final tiles =
+        find.byType(OfflineSeriesTile, skipOffstage: false).evaluate();
     debugPrint(
-        'offline lazy: ExpansionTiles built for 100 ready series = ${tiles.length}');
+        'offline lazy: OfflineSeriesTiles built for 100 ready series = ${tiles.length}');
     expect(tiles, isNotEmpty);
     expect(tiles.length, lessThanOrEqualTo(25),
         reason: 'only the visible slice of ready series may be built');
 
-    // Expand the 300-chapter series and open its per-chapter delete picker.
+    // The 300-chapter series' ⋯ menu → per-chapter delete picker. (The
+    // row itself OPENS THE TITLE now, 2026-12-27 — it no longer expands.)
     await tester.scrollUntilVisible(
       find.text('big-offline-series'),
       300,
       scrollable: find.byType(Scrollable).first,
       maxScrolls: 200,
     );
-    await tester.tap(find.text('big-offline-series'));
+    final menuButton = find.byKey(ValueKey('offline-menu-$bigSeriesId'));
+    await tester.ensureVisible(menuButton);
+    await tester.pump();
+    await tester.tap(menuButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-
-    final pickButton = find.byIcon(Icons.edit_outlined);
-    expect(pickButton, findsOneWidget);
-    await tester.ensureVisible(pickButton);
-    await tester.pump();
-    await tester.tap(pickButton);
+    await tester.tap(find.text('เลือกลบบางตอน'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await _drain(tester);

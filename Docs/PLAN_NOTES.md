@@ -2856,3 +2856,31 @@ button on the queue rows, "download line stop if it on pause", pause-all
   remain.
 - Tests: `downloads_repo_test` parallel-3 batch (3 in flight before any
   finishes, 4th next pass), pauseAll → resumeAll → both complete.
+
+## 2026-12-27 — Offline tab rework: a downloaded series opens its title
+
+User report: the Offline page "doesn't have jump to that title with
+downloaded" and its overall UX/UI was not good enough.
+
+- **`OfflineSeriesTile`** (`offline_series_tile.dart`): a card row —
+  rounded cover (inside the detail flight `Hero` via `CoverHero`), title,
+  original title, "N ตอน · X MB" with a done icon, and a ⋯ menu. Tapping
+  the row pushes `DetailScreen(seriesId:)` (the old `ExpansionTile` only
+  expanded into two delete buttons — a dead end). The ⋯ menu carries
+  open title / pick chapters to delete / delete all (same dialogs).
+- **Queue rows open their title too** (`QueueSection.onTap`); the
+  trailing pause / resume / delete buttons keep their own taps.
+- **Waiting rows collapse**: only the first 3 `queued` rows render, the
+  rest sit behind "แสดงอีก N ตอนที่รอคิว" / "ย่อรายการที่รอคิว"
+  (running / paused / error always show) — a 100-chapter batch used to
+  bury the ready list.
+- **Header**: a storage card (used / quota bar + "N เรื่อง · M ตอน"
+  ready), section headers with muted counts, a tinted Wi-Fi-paused
+  banner.
+- **Shared popup look**: `widgets/popup_menu_style.dart`
+  (`styledPopupMenu` + `styledPopupMenuConstraints`) — the detail ⋯ menu
+  and the Offline series menu use one definition.
+- Tests: `offline_open_title_test` (tap a downloaded series →
+  `DetailScreen`); `offline_lazy_test` now opens the picker through the
+  ⋯ menu. The fixture needed a `series_sources` row: the detail page
+  reads `links.first` (a series with no link cannot open).
