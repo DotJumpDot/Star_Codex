@@ -151,12 +151,12 @@ class _SeriesMenu extends ConsumerWidget {
           value: 'open',
           child: Text(t(context, 'offline.open_title')),
         ),
-        const PopupMenuDivider(height: 9),
+        styledMenuDivider(context),
         PopupMenuItem(
           value: 'pick',
           child: Text(t(context, 'offline.pick_delete')),
         ),
-        const PopupMenuDivider(height: 9),
+        styledMenuDivider(context),
         PopupMenuItem(
           value: 'delete',
           child: Text(

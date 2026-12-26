@@ -19,7 +19,11 @@
   sit behind "แสดงอีก N ตอนที่รอคิว". Header = storage card (used/quota
   + "N เรื่อง · M ตอน"), section headers carry counts, tinted
   Wi-Fi-paused banner. The popup look is shared
-  (`widgets/popup_menu_style.dart`). No emulator test (user: never).
+  (`widgets/popup_menu_style.dart`) and was reworked the same day after
+  the user called it off-style: neutral `surfaceContainerHighest`, no
+  outline, 196–260 px, faint inset `styledMenuDivider` (checked by
+  temporary goldens on OLED Green / Stardust / Light — not committed).
+  No emulator test (user: never).
   Tests: `offline_open_title_test` + `offline_lazy_test` (⋯ menu path).
 - **v1.9.8 (2026-12-24, versionCode 41, 674 tests, analyze clean) —
   RELEASED.** `downloads_parallel` setting (1–10, default 3; slider in

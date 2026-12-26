@@ -196,8 +196,8 @@ class _Menu extends ConsumerWidget {
       }
     }
 
-    // Tinted + outlined + wide + dividers — the app's popup-menu look
-    // (user report 2026-12-11), shared with the Offline series menu.
+    // The app's popup-menu look (neutral elevated tone, no outline, faint
+    // inset separators) — shared with the Offline series menu.
     final look = styledPopupMenu(context);
     return PopupMenuButton<String>(
       onSelected: onSelected,
@@ -209,29 +209,29 @@ class _Menu extends ConsumerWidget {
           value: 'refresh',
           child: Text(t(context, 'detail.menu.refresh')),
         ),
-        const PopupMenuDivider(height: 9),
+        styledMenuDivider(context),
         PopupMenuItem(
           value: 'probe',
           child: Text(t(context, 'detail.menu.find_other')),
         ),
-        const PopupMenuDivider(height: 9),
+        styledMenuDivider(context),
         PopupMenuItem(
           value: 'open',
           child: Text(t(context, 'detail.menu.open_site')),
         ),
-        const PopupMenuDivider(height: 9),
+        styledMenuDivider(context),
         PopupMenuItem(
           value: 'copy',
           child: Text(t(context, 'detail.menu.copy_link')),
         ),
         if (!hideMerge) ...[
-          const PopupMenuDivider(height: 9),
+          styledMenuDivider(context),
           PopupMenuItem(
             value: 'merge',
             child: Text(t(context, 'detail.menu.merge')),
           ),
           if (current.links.length > 1) ...[
-            const PopupMenuDivider(height: 9),
+            styledMenuDivider(context),
             PopupMenuItem(
               value: 'split',
               child: Text(t(context, 'detail.menu.split')),

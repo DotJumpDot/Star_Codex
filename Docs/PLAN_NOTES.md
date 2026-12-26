@@ -2884,3 +2884,26 @@ downloaded" and its overall UX/UI was not good enough.
   `DetailScreen`); `offline_lazy_test` now opens the picker through the
   ⋯ menu. The fixture needed a `series_sources` row: the detail page
   reads `links.first` (a series with no link cannot open).
+
+## 2026-12-27 (2) — Popup-menu look reworked (neutral, no outline)
+
+User report: the detail ⋯ menu "look so off style from the other style
+it's black green white line and it's big kinda weird" — the 2026-12-11
+styling (accent tint, `outline` border, 250–320 px, stock bright
+dividers).
+
+- `widgets/popup_menu_style.dart` now returns the app's own elevated
+  container (`colorScheme.surfaceContainerHighest` — the same neutral
+  tone as chips and the site-switch button), radius 14 with NO side, and
+  a 196–260 px width. The stock M3 popup (`surfaceContainer`) stays
+  unsuitable on the OLED black themes — rendered on OLED Green it is a
+  near-invisible panel (#090909 on #000000), which is why the override
+  remains.
+- `styledMenuDivider(context)`: a 7 px, inset (16 px), 10 % onSurface
+  hairline replaces the stock `PopupMenuDivider` (full-width, and bright
+  `outlineVariant` on the OLED themes). Used by the detail ⋯ menu and
+  the Offline series ⋯ menu.
+- Verified WITHOUT an emulator by rendering goldens from a temporary
+  widget test (real `buildTheme` + the bundled Sarabun via `FontLoader`)
+  on OLED Green / Stardust / Light and reading the PNGs — the temp test
+  and its goldens were deleted, never committed.
