@@ -2,6 +2,15 @@
 
 One line per completed build phase (Plan/15). Format: `YYYY-MM-DD — Phase N: what`.
 
+- 2026-12-27 — Release: v1.9.9 — version 1.9.9+42. The Offline tab
+  rework: a downloaded series now opens its title (tap a ready series or
+  a queue row → detail page, cover flying into the hero), per-series
+  delete actions moved into a ⋯ menu, a storage card + section counts,
+  the Wi-Fi-paused banner, and a long waiting queue folded behind
+  "show N more". The ⋯ menus (title page + Offline series) wear a
+  neutral elevated look with faint inset separators. 675 tests green,
+  analyze clean.
+
 - 2026-12-27 — Offline tab rework (unreleased on `main`). A downloaded
   series now OPENS ITS TITLE — tap a ready series (or a queue row) to
   jump to its detail page, with the cover flying into the hero; the
