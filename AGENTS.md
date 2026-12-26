@@ -26,14 +26,14 @@ PLAN_NOTES 2026-10-23) gets through every Cloudflare block, and
 session cookies to its image host. Streaming
 reading, silent WebP q80 caching, content-hash dedup. Personal local use
 only — no server, no cloud, no login; ONE JSON text file exports the
-library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.8
+library + reading state (Settings → สำรองและกู้คืนข้อมูล). **v1.9.9
 released** (GitHub Releases, release-signed APK); the repo is public.
-UNRELEASED on `main` (2026-12-27): the Offline tab rework — a downloaded
-series opens its title (`OfflineSeriesTile` → `DetailScreen`, cover
-Hero), its delete actions sit in a ⋯ menu, queue rows open their title
-too, waiting rows fold behind "show N more", and the ⋯ menus (title page
-+ Offline series) use a neutral elevated tone with faint inset
-separators (PLAN_NOTES 2026-12-27; 675 tests). v1.9.8: parallel downloads are a setting (`downloads_parallel`, 1–10,
+v1.9.9: the Offline tab rework — a downloaded series opens its title
+(`OfflineSeriesTile` → `DetailScreen`, cover Hero), its delete actions
+sit in a ⋯ menu, queue rows open their title too, waiting rows fold
+behind "show N more", and the ⋯ menus (title page + Offline series) use
+a neutral elevated tone with faint inset separators (PLAN_NOTES
+2026-12-27; 675 tests). v1.9.8: parallel downloads are a setting (`downloads_parallel`, 1–10,
 default 3; slider in Downloads & storage) and the worker bypasses the
 reader's 2-slot queue so the setting is real (per-host image gate still
 caps traffic; the page loop parks while a reader is open via

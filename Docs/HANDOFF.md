@@ -1,16 +1,17 @@
 # HANDOFF — read this first in a new conversation
 
-> Last updated 2026-12-27 (UNRELEASED on `main`: the Offline tab rework —
-> a downloaded series opens its title; v1.9.8 RELEASED — parallel
-> downloads setting 1–10, delete on queue rows, paused rows look
-> stopped, pause-all flips to resume-all). Written originally
+> Last updated 2026-12-27 (v1.9.9 RELEASED — the Offline tab rework: a
+> downloaded series opens its title; neutral ⋯ menu look; on top of
+> v1.9.8's parallel downloads setting 1–10, queue delete, resume-all).
+> Written originally
 > 2026-10-17 when
 > the folder was renamed `C:\Code\Manga_Reader` → `C:\Code\StarCodex`.
 
 ## Where things stand
 
-- **Offline tab rework (2026-12-27, UNRELEASED on `main`, 675 tests,
-  analyze clean).** A downloaded series OPENS ITS TITLE:
+- **v1.9.9 (2026-12-27, versionCode 42, 675 tests, analyze clean) —
+  RELEASED.** The Offline tab rework + ⋯ menu look (commits `a1ffafa`,
+  `d3bdd58`). A downloaded series OPENS ITS TITLE:
   `OfflineSeriesTile` (`offline_series_tile.dart`) is a card — rounded
   cover inside the detail `Hero`, title, original title, "N ตอน · X MB",
   ⋯ menu (open / pick chapters to delete / delete all) — and tapping it
@@ -25,6 +26,8 @@
   temporary goldens on OLED Green / Stardust / Light — not committed).
   No emulator test (user: never).
   Tests: `offline_open_title_test` + `offline_lazy_test` (⋯ menu path).
+  Release-signed `StarCodex-1.9.9.apk`, SHA-256
+  `00a25b804a4815d6ac1476e6826c55bfe8033e0302867510449842124568a8a4`.
 - **v1.9.8 (2026-12-24, versionCode 41, 674 tests, analyze clean) —
   RELEASED.** `downloads_parallel` setting (1–10, default 3; slider in
   Downloads & storage); `DownloadsRepo.tick` reads it and runs that many
